@@ -2025,3 +2025,9 @@
 
 - 요청에 맞춰 `.github/workflows/dev-liquid-glass.yml`과 `docs/dev-liquid-glass.md`에 개발 브랜치 전용 푸시 트리거, 동시 배포 제한, 개발 환경 시크릿과 검증 절차를 추가했다.
 - YAML 파싱과 동일한 로컬 CI 순서로 신규 설치, 단위 100건, 전용 빌드, 모의 배포 통과. 실배포는 GitHub 개발 환경에 별도 Cloudflare 토큰 등록이 필요하다.
+
+## 2026-12-28 · dev-liquid-glass · 첫 배포와 도메인 검증
+
+- 요청에 따라 GitHub 환경 시크릿으로 개발 Worker를 배포했다. 최초 실행에서 공개 작품 7개와 R2 파일 272개를 복제하고 개발 주소를 연결했다. 이후 Actions 최종 health 확인이 시간 초과로 실패했다.
+- `scripts/liquid-glass/{deploy,verify}.mjs`에서 초기 도메인 대기 시간을 늘리고 HTTP·DNS·D1 실패 원인을 구분한다. 기존 개발 DB 초기화 및 운영 설정 변경은 없다.
+- `npm run test:unit` 101건 통과. 개발 HTTPS health 200, 모든 상세 본문·이미지 목록을 운영과 대조했고 272개 이미지 응답 및 관리자·통계 경로 404를 확인했다. 이 커밋의 자동 재배포 결과는 Actions에서 확인한다.

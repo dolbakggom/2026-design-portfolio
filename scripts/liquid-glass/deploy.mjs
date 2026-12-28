@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
+import { waitForHealth } from "./verify.mjs";
 import { cloudflare, previewConfig, attachDomain, hostname, worker, database, bucket, session, wrangler } from "./cloudflare.mjs";
 import { publicContent, populate } from "./content.mjs";
 
@@ -82,13 +82,13 @@ command("deploy");
 await attachDomain(api);
 
 const origin = "https://" + hostname;
-const get = path => fetch(origin + path, { redirect: "error", signal: AbortSignal.timeout(10000) });
-for (let i = 0; i < 24; i++) {
-  const health = await get("/api/health").then(r => r.json()).catch(() => null);
-  if (health?.status === "ok") break;
-  assert(i < 23, "Preview domain, TLS or D1 health check failed");
-  await delay(5000);
-}
+const get = path => fetch(origin + path, {
+  redirect: "error",
+  headers: { "user-agent": "PortfolioDeploymentCheck/1.0 (github.com/dolbakggom/2026-design-portfolio)" },
+  signal: AbortSignal.timeout(10000)
+});
+// A first-time custom domain needs time for DNS and certificate provisioning.
+await waitForHealth(get, domains.some(d => d.hostname === hostname) ? 15 : 72);
 for (const path of ["/", ...works.map(w => "/work/" + encodeURIComponent(w.slug))]) {
   const response = await get(path);
   assert.equal(response.status, 200, path);

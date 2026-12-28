@@ -72,3 +72,21 @@ test("custom domain conflicts cannot replace a Worker or DNS record", async () =
   });
   assert(put);
 });
+
+test("preview checks retry DNS propagation, require a healthy DB and report HTTP errors", async () => {
+  const { waitForHealth } = await import("../scripts/liquid-glass/verify.mjs");
+  const noWait = async () => {};
+  let calls = 0;
+  await waitForHealth(async () => {
+    if (++calls === 1) throw new TypeError("fetch failed", { cause: { code: "ENOTFOUND" } });
+    if (calls === 2) return Response.json({ status: "degraded" }, { status: 503 });
+    return Response.json({ status: "ok" });
+  }, 3, noWait);
+  assert.equal(calls, 3);
+  await assert.rejects(
+    waitForHealth(async () => new Response("denied", { status: 403 }), 2, noWait), /HTTP 403/
+  );
+  await assert.rejects(
+    waitForHealth(async () => Response.json({ status: "degraded" }), 1, noWait), /D1 health is degraded/
+  );
+});
