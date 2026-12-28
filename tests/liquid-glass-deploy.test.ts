@@ -90,3 +90,31 @@ test("preview checks retry DNS propagation, require a healthy DB and report HTTP
     waitForHealth(async () => Response.json({ status: "degraded" }), 1, noWait), /D1 health is degraded/
   );
 });
+
+test("deployment verification requires the active commit, isolated bindings and the exact host", async () => {
+  const { verifyDeployment, CloudflareChallenge, waitForHealth } = await import("../scripts/liquid-glass/verify.mjs");
+  const { bucket } = await import("../scripts/liquid-glass/cloudflare.mjs");
+  const expected = { tag: "abcdef123456", dbId: "test-db", kvId: "test-kv" };
+  const version = {
+    annotations: { "workers/tag": expected.tag },
+    resources: { bindings: [
+      { name: "DB", type: "d1", id: expected.dbId },
+      { name: "SESSION", type: "kv_namespace", namespace_id: expected.kvId },
+      { name: "MEDIA_BUCKET", type: "r2_bucket", bucket_name: bucket },
+      { name: "LIQUID_GLASS_PREVIEW", type: "plain_text", text: "true" }
+    ] }
+  };
+  const domains = [{ hostname, service: worker }];
+  const api = async (path: string) => {
+    if (path.endsWith("/deployments")) return { deployments: [{ versions: [{ percentage: 100, version_id: "live" }] }] };
+    if (path === "/workers/domains") return domains;
+    assert.equal(path, "/workers/scripts/" + worker + "/versions/live");
+    return version;
+  };
+  await verifyDeployment(api, expected);
+  await assert.rejects(verifyDeployment(api, { ...expected, tag: "stale" }), /commit/);
+  await assert.rejects(verifyDeployment(api, { ...expected, dbId: "wrong" }), /D1 binding/);
+  domains.length = 0;
+  await assert.rejects(verifyDeployment(api, expected), /Missing custom domain/);
+  await assert.rejects(waitForHealth(async () => { throw new CloudflareChallenge(); }, 2), CloudflareChallenge);
+});

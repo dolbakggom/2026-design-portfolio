@@ -1,4 +1,28 @@
+import assert from "node:assert/strict";
+import { worker, hostname, bucket } from "./cloudflare.mjs";
 import { setTimeout as delay } from "node:timers/promises";
+
+export class CloudflareChallenge extends Error {}
+
+// Check the version serving traffic, not just the most recently uploaded version.
+export async function verifyDeployment(api, { tag, dbId, kvId }) {
+  const path = "/workers/scripts/" + worker;
+  const { deployments } = await api(path + "/deployments");
+  const active = deployments[0]?.versions.find(v => v.percentage === 100);
+  assert(active, "Expected one active preview version");
+  const version = await api(path + "/versions/" + active.version_id);
+  assert.equal(version.annotations?.["workers/tag"], tag, "Active Worker does not match this commit");
+  const bindings = version.resources.bindings;
+  const has = (name, type, field, value) => bindings.some(
+    b => b.name === name && b.type === type && b[field] === value
+  );
+  assert(has("DB", "d1", "id", dbId), "Wrong preview D1 binding");
+  assert(has("MEDIA_BUCKET", "r2_bucket", "bucket_name", bucket), "Wrong preview R2 binding");
+  assert(has("SESSION", "kv_namespace", "namespace_id", kvId), "Wrong preview KV binding");
+  assert(has("LIQUID_GLASS_PREVIEW", "plain_text", "text", "true"), "Preview restrictions missing");
+  const domains = await api("/workers/domains");
+  assert(domains.some(d => d.hostname === hostname && d.service === worker), "Missing custom domain");
+}
 
 export async function waitForHealth(get, attempts, pause = delay) {
   let reason;
@@ -11,15 +35,32 @@ export async function waitForHealth(get, attempts, pause = delay) {
         if (status === "ok") return;
         reason = "D1 health is degraded";
       } else {
-        const challenge = response.headers.get("cf-mitigated") === "challenge";
-        reason = `HTTP ${response.status} (${type ?? "unknown"}${challenge ? ", Cloudflare challenge" : ""})`;
+        reason = `HTTP ${response.status} (${type ?? "unknown"})`;
         await response.body?.cancel();
       }
     } catch (error) {
+      if (error instanceof CloudflareChallenge) throw error;
       reason = error.cause?.code ?? error.name;
     }
     if (i === 1 || i % 6 === 0) console.log(`Preview health ${i}/${attempts}: ${reason}`);
     if (i < attempts) await pause(5000);
   }
   throw new Error("Preview health check failed: " + reason);
+}
+
+export async function verifyPublicRoutes(get, works, attempts) {
+  await waitForHealth(get, attempts);
+  for (const path of ["/", ...works.map(w => "/work/" + encodeURIComponent(w.slug))]) {
+    const response = await get(path);
+    assert.equal(response.status, 200, path);
+    assert(response.headers.get("x-robots-tag")?.includes("noindex"));
+    if (path === "/") {
+      const html = await response.text();
+      for (const { slug } of works) assert(html.includes(`href="/work/${slug}"`), "Missing work on preview home");
+    } else {
+      assert.equal(response.headers.get("x-portfolio-content-source"), "database");
+      await response.body.cancel();
+    }
+  }
+  for (const path of ["/admin", "/api/admin/works", "/api/analytics"]) assert.equal((await get(path)).status, 404);
 }

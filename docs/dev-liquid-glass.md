@@ -30,3 +30,7 @@
 [저장소 환경 설정](https://github.com/dolbakggom/2026-design-portfolio/settings/environments)에서 `dev-liquid-glass` 환경을 선택하고 배포 브랜치를 같은 이름의 브랜치로 제한한다. 위 권한의 토큰을 환경 시크릿 `LIQUID_GLASS_CF_API_TOKEN`으로 저장한다. 계정 ID는 활성 영역을 통해 확인하므로 별도 설정이 필요 없다.
 
 `.github/workflows/dev-liquid-glass.yml`은 이 저장소의 `dev-liquid-glass` 브랜치에 푸시할 때만 실행된다. 설치, 단위 테스트, 전용 빌드와 모의 배포를 거친 뒤에만 토큰을 전달한다. 처음 푸시할 때 시크릿이 없어 배포가 멈췄다면 시크릿을 추가하고 [Actions](https://github.com/dolbakggom/2026-design-portfolio/actions)에서 해당 실행의 실패 작업을 다시 실행한다. 배포 결과는 마지막 검증 단계에서 확인한다.
+
+## 배포 후 확인
+
+배포 스크립트가 커밋 앞 12자리를 Worker 버전 태그로 기록한다. Cloudflare API에서 실제 트래픽 100%를 받는 버전, 개발 전용 바인딩, 검수 도메인을 확인한 후 공개 경로 검사를 실행한다. GitHub 실행 서버가 Cloudflare 사람 확인 응답(HTTP 403 및 `cf-mitigated: challenge`)을 받으면 API 검증 결과와 경고를 남기고 공개 경로는 일반 브라우저에서 따로 확인한다. 다른 403이나 DB·도메인·버전 불일치는 배포 검증 실패로 처리한다.

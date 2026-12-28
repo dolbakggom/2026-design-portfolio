@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { waitForHealth } from "./verify.mjs";
+import { CloudflareChallenge, verifyDeployment, verifyPublicRoutes } from "./verify.mjs";
 import { cloudflare, previewConfig, attachDomain, hostname, worker, database, bucket, session, wrangler } from "./cloudflare.mjs";
 import { publicContent, populate } from "./content.mjs";
 
@@ -78,28 +78,31 @@ if (!state.ready) {
 const works = await write("SELECT slug FROM works WHERE published=1 ORDER BY sort_order");
 assert(works.length);
 console.log("Published preview works:", works.length);
-command("deploy");
+const commit = process.env.GITHUB_SHA || execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+assert.match(commit, /^[0-9a-f]{40}$/);
+const tag = commit.slice(0, 12);
+command("deploy", "--tag", tag);
 await attachDomain(api);
+await verifyDeployment(api, { tag, dbId: db.uuid, kvId: kv.id });
 
+console.log("Verified active Worker", tag, "with isolated D1, R2, KV and domain", hostname);
 const origin = "https://" + hostname;
-const get = path => fetch(origin + path, {
-  redirect: "error",
-  headers: { "user-agent": "PortfolioDeploymentCheck/1.0 (github.com/dolbakggom/2026-design-portfolio)" },
-  signal: AbortSignal.timeout(10000)
-});
-// A first-time custom domain needs time for DNS and certificate provisioning.
-await waitForHealth(get, domains.some(d => d.hostname === hostname) ? 15 : 72);
-for (const path of ["/", ...works.map(w => "/work/" + encodeURIComponent(w.slug))]) {
-  const response = await get(path);
-  assert.equal(response.status, 200, path);
-  assert(response.headers.get("x-robots-tag")?.includes("noindex"));
-  if (path === "/") {
-    const html = await response.text();
-    for (const { slug } of works) assert(html.includes(`href="/work/${slug}"`), "Missing work on preview home");
-  } else {
-    assert.equal(response.headers.get("x-portfolio-content-source"), "database");
-    await response.body.cancel();
+const get = async path => {
+  const response = await fetch(origin + path, {
+    redirect: "error",
+    headers: { "user-agent": "PortfolioDeploymentCheck/1.0 (github.com/dolbakggom/2026-design-portfolio)" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (response.status === 403 && response.headers.get("cf-mitigated") === "challenge") {
+    await response.body?.cancel();
+    throw new CloudflareChallenge(path);
   }
+  return response;
+};
+try {
+  await verifyPublicRoutes(get, works, domains.some(d => d.hostname === hostname) ? 15 : 72);
+  console.log("Verified HTTPS and public routes at", origin);
+} catch (error) {
+  if (!(error instanceof CloudflareChallenge) || !process.env.GITHUB_ACTIONS) throw error;
+  console.warn("::warning::Cloudflare challenged this GitHub runner. Deployment verified via API only. Check public routes from a browser.");
 }
-for (const path of ["/admin", "/api/admin/works", "/api/analytics"]) assert.equal((await get(path)).status, 404);
-console.log("Verified", origin);

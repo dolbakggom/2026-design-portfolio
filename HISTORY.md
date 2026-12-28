@@ -2031,3 +2031,9 @@
 - 요청에 따라 GitHub 환경 시크릿으로 개발 Worker를 배포했다. 최초 실행에서 공개 작품 7개와 R2 파일 272개를 복제하고 개발 주소를 연결했다. 이후 Actions 최종 health 확인이 시간 초과로 실패했다.
 - `scripts/liquid-glass/{deploy,verify}.mjs`에서 초기 도메인 대기 시간을 늘리고 HTTP·DNS·D1 실패 원인을 구분한다. 기존 개발 DB 초기화 및 운영 설정 변경은 없다.
 - `npm run test:unit` 101건 통과. 개발 HTTPS health 200, 모든 상세 본문·이미지 목록을 운영과 대조했고 272개 이미지 응답 및 관리자·통계 경로 404를 확인했다. 이 커밋의 자동 재배포 결과는 Actions에서 확인한다.
+
+## 2026-12-28 · dev-liquid-glass · 자동 배포 검증 보완
+
+- 사용자 요청인 실배포 확인 중 GitHub Actions 실행 서버에만 Cloudflare 사람 확인 응답이 발생했다. 기존 보안 정책은 유지한다.
+- `scripts/liquid-glass/deploy.mjs`, `verify.mjs`, 배포 테스트와 문서에서 배포 버전 태그, 트래픽 100%, 전용 DB·R2·KV 바인딩, 검수 도메인 연결을 API로 확인한다. GitHub에서 명시적 challenge가 감지되면 공개 경로 검증 미완료를 경고하고 다른 HTTP 오류는 실패로 유지한다.
+- 배포 단위 테스트 5건과 작업 환경에서 개발 HTTPS 실경로 7작품 검증 통과. Chromium 1440/390에서 갤러리 필터·상세·뒤로 가기와 콘솔 오류 0건 확인. 원격 자동 배포 결과는 이 커밋의 Actions 기록에서 확인한다.
