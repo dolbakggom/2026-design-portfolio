@@ -1,0 +1,26 @@
+# Liquid Glass 개발 배포
+
+대상 브랜치는 `dev-liquid-glass`, 검수 주소는 `https://dev-liquid-glass.dolbakggom.com`이다.
+운영 프로젝트의 빌드 설정과 `wrangler.toml`은 그대로 둔다. 이 브랜치에서 일반 `wrangler deploy`나 `db:migrate:remote`를 실행하면 운영 환경을 대상으로 할 수 있다. 아래 전용 명령만 사용한다.
+
+| 구분 | 개발 전용 리소스 |
+| --- | --- |
+| Worker | `portfolio-dev-liquid-glass` |
+| D1 | `portfolio-db-dev-liquid-glass` |
+| R2 | `portfolio-media-dev-liquid-glass` |
+| KV | `portfolio-session-dev-liquid-glass` |
+
+## 배포 전 확인
+
+- Node.js 24에서 `npm ci`, `npm run test:unit`, `npm run build:liquid-glass`, `npm run deploy:liquid-glass -- --dry-run` 순으로 검증한다. 모의 배포에서 DB와 KV의 0으로 채운 ID는 원격 접근이 없는 빌드용 값이다.
+- 원격 배포 명령은 `npm run deploy:liquid-glass`다. 현재 브랜치와 빌드가 개발용인지 확인하고 활성 `dolbakggom.com` 영역에서 계정을 찾는다. Cloudflare 인증에는 전용 토큰 또는 로컬에서 승인한 Wrangler 로그인을 사용한다. 토큰과 실제 데이터는 저장소에 넣지 않는다.
+- 전용 토큰은 해당 계정의 Workers Scripts, Workers KV Storage, Workers R2 Storage, D1 편집 권한과 `dolbakggom.com` 영역의 Zone 읽기, Workers Routes 편집 권한이 필요하다. 계정 단위 편집 권한은 운영 리소스에도 미칠 수 있다. 신뢰할 수 있는 개발 브랜치만 배포 자격 증명을 사용할 수 있게 제한한다.
+- 기존 운영 Worker의 브랜치 프리뷰가 별도로 켜져 있다면 이 브랜치에서 일반 Workers Builds 빌드는 안전을 위해 중단된다. 전용 빌드 명령을 운영 프로젝트에 추가하지 않는다.
+
+## 데이터와 도메인
+
+첫 실행에서 원본 D1에는 공개 작품, 상세 블록, 프로필, 이력과 해당 미디어 메타데이터를 조회하는 SELECT 문만 보낸다. 원본 R2에서는 참조한 파일과 파생 이미지를 읽는다. 개발 버킷에 쓴 뒤 바이트를 대조하고 전용 DB에서 건수와 외래 키를 확인한다. 초기화가 완료되면 이후 배포 시 작품을 다시 복제하지 않는다. 배포 이력이 있는 DB나 소유 여부를 확인할 수 없는 같은 이름의 리소스는 초기화하지 않는다.
+
+도메인은 기존 DNS 레코드와 다른 Worker 연결을 덮어쓰지 않도록 변경 사항을 확인한 뒤 별도로 연결한다. 충돌하면 해당 레코드를 삭제하지 말고 Cloudflare에서 소유자를 확인한다. 최초 TLS 발급이 늦어지면 인증서 상태를 확인한 후 같은 배포를 다시 실행할 수 있다.
+
+검수 사이트는 링크를 아는 누구나 볼 수 있다. 검색 수집은 차단하고 관리자, 통계 수집, 쓰기 요청은 허용하지 않는다. 세션, 관리자 비밀값, 방문 기록, 미공개 작품은 이전하지 않는다. 배포 검증은 HTTPS, DB 상태, 전체 작품 링크와 상세 조회, 색인 차단 헤더, 관리자 및 분석 경로 차단을 확인한다.

@@ -2013,3 +2013,10 @@
 - `tests/integration/worker.integration.ts`에서 Chrome 탐색 경로를 이식 가능하게 조정하고 /about의 실제 분석 경로, 단계 이동과 방문 기록, 회전 후 대표 작품, 키보드 순서 이동, 모바일 메뉴와 로그아웃, 강제 색상, WebGL 미지원 및 동작 줄이기 회귀를 검증했다. 고정 지연 대신 화면 도착과 최종 포커스 상태를 확인한다.
 - `npm run dev`와 로컬 Worker로 미저장 편집, 한글 입력, 업로드, 프로젝트 CRUD·정렬·복원 및 8종 블록의 공개·미리보기 순서를 검증했다. 최종 `npm test` 결과는 단위 97/97, Astro 검사 오류 0·경고 0·힌트 1, 빌드 성공, 통합 19/19다. `git diff --check`도 통과했다.
 - `DESIGN.md`와 `docs/liquid-glass-renewal.md`에 재질, 예외, 원본 출처, 재현 절차, 전후 성능 및 한계를 기록했다. SwiftShader에서 필터 입력 중앙값은 288ms, 스크롤은 3.0fps였다. 실기기 GPU와 iOS Safari, 운영 인증 및 CDN·R2 동작은 별도 확인이 필요하다. 비교용 스크린샷과 로컬 데이터는 Git에 넣지 않았다. 원격 push·PR·병합·배포를 수행하지 않았다.
+
+## 2026-12-28 · dev-liquid-glass · 독립 검수 환경
+
+- 요청은 운영에 영향 없이 현재 브랜치를 전용 Worker와 테스트 DB로 배포하고 기존 작품을 복제하는 것이다.
+- `wrangler.liquid-glass.json`, `astro.config.mjs`, `src/middleware.ts`, `scripts/liquid-glass/`, `docs/dev-liquid-glass.md`에 전용 빌드, Worker·D1·R2·KV 구성, 최초 공개 콘텐츠 복제와 재배포 보존, DNS 충돌 방지 및 검수 경로 제한을 추가했다. 운영 Wrangler 설정은 변경하지 않았다.
+- `npm test` 단위 100건, 통합 19건 통과. 신규 설치 후 개발 빌드 및 Wrangler dry-run 성공. 로컬 D1 마이그레이션 9개 적용, 홈·상세·health 200, 관리자·통계 404 확인. 가상 API를 사용한 2회 배포에서 개발용 수정 데이터가 유지됐다.
+- Cloudflare 인증 전에는 원격 리소스 생성, 실제 작품·미디어 복제와 HTTPS 검증이 남는다. 개발 브랜치 전용 배포 명령만 사용한다.

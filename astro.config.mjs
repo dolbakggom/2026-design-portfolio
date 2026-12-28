@@ -21,10 +21,16 @@ const optimizerIncludes = [
 
 const isDevCommand = process.argv.includes("dev");
 
+const isLiquidGlass = process.env.LIQUID_GLASS_PREVIEW === "1";
+if (process.env.WORKERS_CI_BRANCH === "dev-liquid-glass" && !isLiquidGlass) {
+  throw new Error("dev-liquid-glass requires the dedicated preview build.");
+}
+
 export default defineConfig({
-  site: "https://dolbakggom.com",
+  site: isLiquidGlass ? "https://dev-liquid-glass.dolbakggom.com" : "https://dolbakggom.com",
   output: "server",
   adapter: cloudflare({
+    ...(isLiquidGlass ? { configPath: "./wrangler.liquid-glass.json" } : {}),
     imageService: "passthrough",
     platformProxy: {
       enabled: true

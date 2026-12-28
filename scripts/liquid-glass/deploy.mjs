@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { cloudflare, previewConfig, attachDomain, hostname, worker, database, bucket, session, wrangler } from "./cloudflare.mjs";
+import { publicContent, populate } from "./content.mjs";
+
+const build = JSON.parse(readFileSync("dist/server/wrangler.json", "utf8"));
+const config = "dist/server/wrangler.preview.json";
+const command = (...args) => execFileSync(wrangler, [...args, "--config", config], { stdio: "inherit" });
+function configure(id, kv) {
+  writeFileSync(config, JSON.stringify(previewConfig(build, id, kv), null, 2));
+}
+configure(build.d1_databases[0].database_id, build.kv_namespaces[0].id);
+if (process.argv.includes("--dry-run")) {
+  command("deploy", "--dry-run", "--outdir", "../preview-dry-run");
+  process.exit(0);
+}
+
+const branch = process.env.WORKERS_CI_BRANCH || process.env.GITHUB_REF_NAME ||
+  execFileSync("git", ["branch", "--show-current"], { encoding: "utf8" }).trim();
+assert.equal(branch, "dev-liquid-glass");
+if (process.env.GITHUB_ACTIONS) {
+  assert.equal(process.env.GITHUB_REPOSITORY, "dolbakggom/2026-design-portfolio");
+  assert.equal(process.env.GITHUB_REF, "refs/heads/dev-liquid-glass");
+  assert.equal(process.env.GITHUB_EVENT_NAME, "push");
+}
+assert(!process.env.WRANGLER_CI_OVERRIDE_NAME || process.env.WRANGLER_CI_OVERRIDE_NAME === worker);
+const { api, account, read, target, copy } = await cloudflare();
+process.env.CLOUDFLARE_ACCOUNT_ID = account;
+const domains = await api("/workers/domains");
+assert(domains.every(d => (d.hostname === hostname) === (d.service === worker)), "Unexpected domain mapping");
+const dbs = await api("/d1/database?name=" + database);
+let db = dbs.find(d => d.name === database);
+const deployed = await api("/workers/scripts/" + worker + "/settings");
+if (deployed) {
+  assert(db && deployed.bindings.some(b => b.name === "LIQUID_GLASS_PREVIEW" && b.text === "true"),
+    "Refusing to replace an unrelated Worker");
+}
+const existingBucket = await api("/r2/buckets/" + bucket);
+const namespaces = await api("/storage/kv/namespaces?per_page=1000");
+let kv = namespaces.find(n => n.title === session);
+const fresh = !db;
+if (fresh) {
+  assert(!kv && !existingBucket && !deployed, "Staging resource name collision");
+  const source = await read("SELECT id FROM works WHERE published=1 LIMIT 1");
+  assert(source.length, "No published works");
+  db = await api("/d1/database", "POST", { name: database });
+}
+assert.equal(db.name, database);
+const write = target(db.uuid);
+if (fresh) {
+  await write("CREATE TABLE liquid_glass_preview (worker TEXT PRIMARY KEY, ready INTEGER NOT NULL, session_id TEXT)");
+  await write("INSERT INTO liquid_glass_preview(worker,ready) VALUES (?,0)", [worker]);
+}
+const [state] = await write("SELECT ready,session_id FROM liquid_glass_preview WHERE worker=?", [worker]);
+assert(state, "Unrecognized database");
+if (!state.ready) {
+  assert(!deployed, "A deployed database cannot be reseeded");
+  if (!existingBucket) await api("/r2/buckets", "POST", { name: bucket });
+  if (!kv) kv = await api("/storage/kv/namespaces", "POST", { title: session });
+} else {
+  assert(existingBucket && kv && state.session_id === kv.id, "Missing or changed preview binding");
+}
+configure(db.uuid, kv.id);
+command("d1", "migrations", "apply", database, "--remote");
+
+if (!state.ready) {
+  const snapshot = await publicContent(read);
+  const queue = Array.from(snapshot.objects.values());
+  console.log("Copying", queue.length, "R2 objects");
+  await Promise.all(Array.from({ length: 3 }, async () => {
+    while (queue.length) await copy(queue.pop());
+  }));
+  await populate(write, snapshot);
+  await write("UPDATE liquid_glass_preview SET ready=1,session_id=? WHERE worker=?", [kv.id, worker]);
+}
+const works = await write("SELECT slug FROM works WHERE published=1 ORDER BY sort_order");
+assert(works.length);
+console.log("Published preview works:", works.length);
+command("deploy");
+await attachDomain(api);
+
+const origin = "https://" + hostname;
+const get = path => fetch(origin + path, { redirect: "error", signal: AbortSignal.timeout(10000) });
+for (let i = 0; i < 24; i++) {
+  const health = await get("/api/health").then(r => r.json()).catch(() => null);
+  if (health?.status === "ok") break;
+  assert(i < 23, "Preview domain, TLS or D1 health check failed");
+  await delay(5000);
+}
+for (const path of ["/", ...works.map(w => "/work/" + encodeURIComponent(w.slug))]) {
+  const response = await get(path);
+  assert.equal(response.status, 200, path);
+  assert(response.headers.get("x-robots-tag")?.includes("noindex"));
+  if (path === "/") {
+    const html = await response.text();
+    for (const { slug } of works) assert(html.includes(`href="/work/${slug}"`), "Missing work on preview home");
+  } else {
+    assert.equal(response.headers.get("x-portfolio-content-source"), "database");
+    await response.body.cancel();
+  }
+}
+for (const path of ["/admin", "/api/admin/works", "/api/analytics"]) assert.equal((await get(path)).status, 404);
+console.log("Verified", origin);

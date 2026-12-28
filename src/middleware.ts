@@ -56,6 +56,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let imagePath = requestUrl.pathname;
   try { imagePath = decodeURIComponent(imagePath); } catch { /* Invalid paths are left to the router. */ }
   if (imagePath === "/_image" || imagePath.startsWith("/_image/")) return notFound();
+  // The public review Worker has no CMS credentials or analytics bindings.
+  if ("LIQUID_GLASS_PREVIEW" in env && env.LIQUID_GLASS_PREVIEW === "true") {
+    const readable = ["GET", "HEAD"].includes(context.request.method) && (
+      isPublicHtmlRoute(requestUrl) || requestUrl.pathname.startsWith("/media/") ||
+      requestUrl.pathname === "/api/health"
+    );
+    const response = readable ? await next() : notFound();
+    const headers = new Headers(response.headers);
+    headers.set("x-robots-tag", "noindex, nofollow, noarchive");
+    if (!requestUrl.pathname.startsWith("/media/")) headers.set("cache-control", "no-store");
+    return new Response(response.body, { status: response.status, headers });
+  }
   if (import.meta.env.PROD && isAdminPath(requestUrl.pathname) && env.CLOUDFLARE_ACCESS_ENABLED === "true") {
     if (!(await verifyCloudflareAccess(context.request, {
       teamDomain: env.CLOUDFLARE_ACCESS_TEAM_DOMAIN,
