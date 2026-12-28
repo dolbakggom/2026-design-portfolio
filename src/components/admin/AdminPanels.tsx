@@ -1,3 +1,4 @@
+import { AdminAction } from "../glass/AdminAction";
 import type { DragEvent } from "react";
 import type { Profile, TimelineItem, WorkItem } from "../../types";
 import { ProfileLinkIcon } from "./AdminSupport";
@@ -72,9 +73,9 @@ export function ProfilePanel({ profile, imageUploading, onChange, onImageUpload,
       </section>
 
       <div className="action-row sticky-actions">
-        <button type="button" className="primary-action" onClick={onSave} disabled={imageUploading}>
+        <AdminAction type="button" className="primary-action" onClick={onSave} disabled={imageUploading}>
           {imageUploading ? "Uploading..." : "Save profile"}
-        </button>
+        </AdminAction>
       </div>
     </div>
   );
@@ -124,7 +125,7 @@ export function TimelinePanel({ timeline, onChange, onAdd, onDelete, onSave }: T
           ))}
       </div>
       <div className="action-row sticky-actions">
-        <button type="button" className="primary-action" onClick={onSave}>Save career</button>
+        <AdminAction type="button" className="primary-action" onClick={onSave}>Save career</AdminAction>
       </div>
     </section>
   );
@@ -164,7 +165,7 @@ export function WorksListPanel({
                 draggable
                 role="button"
                 tabIndex={0}
-                aria-label={`${work.title} 편집`}
+                aria-label={`${work.title} 편집, ${work.published ? "공개" : "비공개"}${work.featured ? ", Featured" : ""}`}
                 onClick={() => onOpen(work.id)}
                 onDragStart={(event) => onDragStart(event, work.id)}
                 onDragOver={(event) => onDragOver(event, work.id)}
@@ -193,6 +194,10 @@ export function WorksListPanel({
                       onError={(event) => event.currentTarget.parentElement?.classList.add("is-image-unavailable")}
                     />
                   ) : null}
+                </div>
+                <div className="work-flags">
+                  {!work.published && <span>비공개</span>}
+                  {work.featured && <span className="featured-flag">Featured</span>}
                 </div>
                 <div className="admin-work-card-copy">
                   <h3>{work.title}</h3>

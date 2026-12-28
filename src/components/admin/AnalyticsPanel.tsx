@@ -1,3 +1,4 @@
+import { AdminAction } from "../glass/AdminAction";
 import { useEffect, useState } from 'react';
 import type { AnalyticsReport } from '../../lib/analytics';
 
@@ -27,7 +28,7 @@ export default function AnalyticsPanel() {
   return <div className="analytics-dashboard" aria-busy={loading}>
     <div className="analytics-controls">
       <div role="group" aria-label="통계 기간">{[['1', '오늘'], ['7', '최근 7일'], ['30', '최근 30일']].map(([value, label]) =>
-        <button key={value} type="button" aria-pressed={days === value} onClick={() => setDays(value)}>{label}</button>)}</div>
+        <AdminAction key={value} type="button" aria-pressed={days === value} onClick={() => setDays(value)}>{label}</AdminAction>)}</div>
       <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>새로고침</button>
     </div>
     <p className="analytics-note">한국 시간 기준 · 세션은 방문 흐름이며 실제 인원 수가 아닙니다. 활성 열람 시간은 추정치입니다.</p>

@@ -1,7 +1,7 @@
 .admin-panel {
   min-width: 0;
   border: 1px solid var(--admin-border);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 24px;
   background: var(--admin-surface);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
@@ -34,10 +34,11 @@ select {
   border: 1px solid var(--admin-border);
   border-radius: var(--radius-sm);
   padding: 12px 14px;
-  background: #fbfbfd;
+  border-color: #b8bcb9;
+  background: #fafafa;
   color: var(--color-ink);
-  font-size: 0.94rem;
-  font-weight: 500;
+  font-size: 1rem;
+  font-weight: 400;
   text-transform: none;
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
@@ -138,18 +139,18 @@ input[type="file"] {
   color: #ffffff;
 }
 
-.primary-action {
-  border-color: var(--admin-accent) !important;
-  background: var(--admin-accent) !important;
-  color: var(--color-white) !important;
-  box-shadow: 0 4px 12px var(--admin-accent-shadow);
+.admin-content .primary-action, .login-panel .primary-action {
+  border-color: var(--admin-accent);
+  background: var(--admin-accent);
+  color: #032f16;
+  box-shadow: var(--rim), 0 4px 12px var(--admin-accent-shadow);
 }
 
-.primary-action:hover:not(:disabled) {
-  border-color: var(--admin-accent-border) !important;
-  background: var(--admin-accent-border) !important;
-  color: var(--color-white) !important;
-  box-shadow: 0 6px 16px var(--admin-accent-shadow);
+.admin-content .primary-action:hover:not(:disabled),
+.login-panel .primary-action:hover:not(:disabled) {
+  border-color: #8bd7a5;
+  background: #b6f1cb;
+  color: #032f16;
 }
 
 .admin-alert {

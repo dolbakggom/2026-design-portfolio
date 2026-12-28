@@ -1,3 +1,6 @@
+import { useEffect, useRef } from "react";
+import { AdminAction } from "../glass/AdminAction";
+import { GlassLayer } from "../liquid-glass/glass-layer";
 import { AdminIcon, navItems } from "./AdminSupport";
 import { ProfilePanel, TimelinePanel, WorksListPanel } from "./AdminPanels";
 import WorkEditorPanel from "./WorkEditorPanel";
@@ -13,6 +16,7 @@ export default function AdminApp() {
     addWork,
     authenticated,
     clearWorkAsset,
+    dismissNotice,
     deleteSelectedWork,
     deleteTimelineItem,
     dragOverWorkId,
@@ -55,6 +59,35 @@ export default function AdminApp() {
     works,
     workScreen
   } = useAdminController();
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const drawer = authenticated && isMobileAdmin && mobileDrawerOpen;
+  useEffect(() => {
+    if (!drawer || !sidebar.current) return;
+    const panel = sidebar.current;
+    const trigger = menuTrigger.current;
+    const controls = Array.from(panel.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+    const first = controls[0];
+    const last = controls.at(-1);
+    first?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileDrawerOpen(false);
+      if (event.key !== "Tab") return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    panel.addEventListener("keydown", onKey);
+    return () => {
+      panel.removeEventListener("keydown", onKey);
+      requestAnimationFrame(() => trigger?.focus({ preventScroll: true }));
+    };
+  }, [drawer, setMobileDrawerOpen]);
+
   if (loading) {
     return (
       <main className="admin-shell">
@@ -67,6 +100,7 @@ export default function AdminApp() {
     return (
       <main className="login-shell">
         <form className="login-panel" onSubmit={login}>
+          <img src="/assets/figma/hampenta-logo.svg" width="42" height="48" alt="" />
           <p>Portfolio CMS</p>
           <h1>Admin Login</h1>
           <label>
@@ -77,8 +111,8 @@ export default function AdminApp() {
             Password
             <input name="password" type="password" autoComplete="current-password" disabled={loginPending} required />
           </label>
-          {error ? <div className="admin-alert error">{error}</div> : null}
-          <button type="submit" disabled={loginPending}>{loginPending ? "Signing in..." : "Login"}</button>
+          {error ? <div className="admin-alert error" role="alert">{error}</div> : null}
+          <AdminAction className="primary-action" type="submit" disabled={loginPending}>{loginPending ? "Signing in..." : "Login"}</AdminAction>
         </form>
       </main>
     );
@@ -87,8 +121,9 @@ export default function AdminApp() {
   return (
     <>
       {message || warning || error ? (
-        <div className={`admin-toast ${error ? "error" : warning ? "warning" : ""}`} role={error ? "alert" : "status"}>
-          {error || warning || message}
+        <div inert={drawer} className={`admin-toast ${error ? "error" : warning ? "warning" : ""}`} role={error ? "alert" : "status"}>
+          <span>{error || warning || message}</span>
+          {(error || warning) && <button type="button" onClick={dismissNotice} aria-label="알림 닫기">×</button>}
         </div>
       ) : null}
       <main
@@ -105,7 +140,10 @@ export default function AdminApp() {
             aria-hidden="true"
           />
         ) : null}
-      <aside className="admin-sidebar">
+      <aside className="admin-sidebar" id="admin-menu" ref={sidebar}
+        inert={isMobileAdmin && !drawer} role={drawer ? "dialog" : undefined}
+        aria-modal={drawer || undefined} aria-label="관리자 메뉴">
+        {isMobileAdmin && <button type="button" className="drawer-close" aria-label="Close menu" onClick={() => setMobileDrawerOpen(false)}>×</button>}
         {!isMobileAdmin ? (
           <button
             type="button"
@@ -118,12 +156,14 @@ export default function AdminApp() {
           </button>
         ) : null}
         <div className="sidebar-brand">
+            <img src="/assets/figma/hampenta-logo.svg" width="26" height="30" alt="" />
           <p>Beyond CMS</p>
           <h1>Portfolio Admin</h1>
         </div>
         <nav>
           {navItems.map((item) => (
-            <button key={item.tab} type="button" className={activeTab === item.tab ? "is-active" : ""} onClick={() => void handleAdminNavClick(item.tab)}>
+            <button key={item.tab} type="button" data-glass-host="" aria-current={activeTab === item.tab ? "page" : undefined} className={activeTab === item.tab ? "is-active" : ""} onClick={() => void handleAdminNavClick(item.tab)}>
+              {activeTab === item.tab && <GlassLayer surface="hybrid" material="tinted" swell={false} />}
               <span className="nav-icon" aria-hidden="true"><AdminIcon name={item.icon} /></span>
               <span className="nav-label">{item.label}</span>
             </button>
@@ -135,17 +175,21 @@ export default function AdminApp() {
         </button>
       </aside>
 
-      <section className={`admin-content ${activeTab === "works" ? "is-works-tab" : ""}`}>
+      <section inert={drawer} className={`admin-content ${activeTab === "works" ? "is-works-tab" : ""}`}>
         <header className="admin-topbar">
           {isMobileAdmin && !(activeTab === "works" && workScreen === "editor") ? (
             <button
               type="button"
               className="admin-hamburger"
+              ref={menuTrigger}
+              aria-controls="admin-menu"
               aria-label="Open menu"
               aria-expanded={mobileDrawerOpen}
               onClick={() => setMobileDrawerOpen(true)}
             >
-              ☰
+              <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M2 5h16M2 10h16M2 15h12" />
+              </svg>
             </button>
           ) : null}
           <div className="admin-title-block">
@@ -161,14 +205,14 @@ export default function AdminApp() {
           </div>
           <div className="admin-topbar-actions">
             {activeTab === "works" && workScreen === "list" ? (
-              <button type="button" className="primary-action" onClick={addWork}>
+              <AdminAction type="button" className="primary-action" onClick={addWork}>
                 Add work
-              </button>
+              </AdminAction>
             ) : null}
             {activeTab === "works" && workScreen === "editor" && selectedWork ? (
-              <button type="button" className="primary-action" onClick={() => saveWork(selectedWork)}>
+              <AdminAction type="button" className="primary-action" onClick={() => saveWork(selectedWork)}>
                 Save
-              </button>
+              </AdminAction>
             ) : null}
             <a href="/" target="_blank" rel="noreferrer">
               View site

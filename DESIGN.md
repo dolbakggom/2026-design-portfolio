@@ -4,7 +4,7 @@
 - `/`: one-page portfolio entry point with intro, about/career stage, featured work, and work gallery.
 - `/about`: same home experience, initially positioned at the about stage.
 - `/career`: same home experience, initially positioned at the career state.
-- `/work`: same home experience, initially positioned at the work stage and followed by featured work slides and gallery.
+- `/work`: same home experience, initially positioned at the gallery. The WORK title and featured slides precede it on the shared page.
 - `/work/[slug]`: project detail page rendered from editor blocks.
 - `/admin`: internal CMS for profile, timeline, work ordering, thumbnails, and detail blocks.
 
@@ -17,7 +17,7 @@
 - The profile photo caption fades out across the full photo zoom/blur transition into Career and returns when scrolling back to About; the caption itself remains outside the blurred image layer.
 - The first and last career cards are centered in the visible timeline window. Their top and bottom track padding follows the cards' expanded content height so adjacent items do not displace the endpoints.
 - The extra scroll dwell before leaving the first career card and after reaching the last card is reduced to 50% of the original distance; middle career transitions keep their existing visual pacing.
-- Every career card has a short scroll-progress dwell without locking wheel or touch input. Movement between cards uses `cubic-bezier(.4, 0, .6, 1)` so each item settles before the next transition begins.
+- Each career card has a short dwell within the scroll interpolation. The input lock applies once per journey. Movement between cards uses `cubic-bezier(.4, 0, .6, 1)` so each item settles before the next transition begins.
 - At `1180px` and below, career cards use a viewport-aware `64px–108px` vertical gap so the tall mobile canvas gives each active history item clearer separation.
 - Mobile Career keeps the computed first/last card padding instead of replacing it with fixed responsive padding, ensuring only one endpoint card can resolve to progress `0` or `1`.
 - The route updates with the active home state: `/`, `/about`, `/career`, or `/work`.
@@ -38,7 +38,7 @@
 - Use real uploaded images when available; use restrained generated placeholder surfaces only for empty starter content.
 
 ## Admin Design
-- Admin should feel like a focused editing tool, not a marketing page.
+- Admin uses a dense, stable editing layout.
 - Use tabs/sidebar for major content groups.
 - Use direct controls for status, category, order, featured state, and media upload.
 - WORK editing must show a live right-side preview of the selected project using the unsaved local form state.
@@ -62,7 +62,7 @@
 
 ## Featured Work Cards
 - Featured work thumbnails are full-bleed background images with text overlaid on top.
-- Featured titles render at 100% fill. Category and metadata render at 50% fill using the active black/white text tone.
+- Featured titles render at full opacity. Category and metadata use 92–95% opacity in the sampled text tone. A directional overlay protects the copy without obscuring the entire image.
 - Featured cards sample image brightness on the client and switch text between black and white for contrast.
 
 ## Visitor Analytics Dashboard
@@ -70,3 +70,22 @@
 - Keep period controls, three summary metrics, recent-first daily counts, popular projects, and recent sessions unframed and compact. Tables scroll horizontally inside their own container on narrow screens.
 - Clearly distinguish sessions from people and active reading estimates from exact dwell time. Include loading, empty, error, and manual refresh states.
 - Do not render public visitor analytics notice links or an analytics notice page. Retain DNT/GPC handling and previously stored opt-out preferences; avoid identifying individual visitors or collecting search terms.
+
+## Liquid Glass renewal · dev-liquid-glass
+
+The existing assets, content and measurements are the baseline. The repository names the Figma frames but contains no frame URL or file key. This revision adds a floating section bar, an original contour graphic framing the intro, a neutral WORK transition, a gallery heading, rounded media and a prominent 404. All copy and project media still come from the existing data model. See [the implementation and review notes](docs/liquid-glass-renewal.md).
+
+### Tokens and material
+
+- `global.css` defines black, white, paper `#f4f4f4`, public green `#08c840` and the 8/12px corner radii. `glass.css` adds 20/28/32px and pill, `--space-*` for 4/8/12/16/20/24/32/40/48/64/80/96/128px, and `--dock-top` / `--dock-space` for safe areas. Section padding follows `--page-x`. Keep the 1920px limit on `.gallery-canvas` only.
+- Use Pretendard 400/500/700. Muted text uses #606060 or #595959 on light surfaces. Focus green is #007829. The brighter public green marks the logo punctuation and active timeline/dot. Admin uses pastel #ceefd9 with dark #08582b ink. Combine selected color with a marker, check, shape or label.
+- **Liquid** provides refraction on the fixed navigation, featured link, detail return and project navigation. Keep the anchor or button as the semantic host. Each project panel has one focusable link. The moving navigation marker follows `aria-current` across four real URLs.
+- **Hybrid** handles contact links, filter track and lens, recovery links, admin tabs and primary actions. Inputs retain native selection, focus and validation. **Frosted** CSS uses `--glass-blur`, `--rim` and `--elevation` on supporting controls, the active career card, toolbar and notices. The page, thumbnails, article, editor, code and sidebar remain solid. No glass per gallery tile or editable block.
+- The black intro frames a white logo, title and green period. Keep the byline clear of the dock at small widths. Use the light WORK title panel to separate the portrait from the full-bleed slides. Normal project metadata and contact text remain legible when WebGL is unavailable.
+
+### Interaction and responsive layout
+
+- Use the library's spring for glass. CSS press, hover and selection use 120/180/300ms. Home travel takes 1s with a 1040ms lock, extended to 2300ms on the first animated trip to About. Scroll positions and section aliases update together. Explicit links create history entries, continuous traversal replaces the current alias. The gallery supports free scrolling.
+- Measure the expanded timeline ends including padding. Interpolate between neighboring card centers. Preserve the half-length edge holds and viewport-aware spacing. After rotation recompute the overlap and return to the previously aligned stop. The active featured panel supplies the visible image. Exclude covered layers from the glass painter.
+- At 1180px and below the identity stage overlays the portrait. At 980px the gallery uses two columns and admin switches to a drawer. At 640px the gallery uses one column. The drawer handles focus, Escape and trigger restoration. Compact toolbars may scroll horizontally and the editor opens at the top on mobile. Keep split resizing, sticky containment, row order and unsaved previews independent of decorative effects.
+- With reduced motion, display both texts, all career items and all featured links in document order. Keep the filter and direct routes active. With forced colors use native highlight and underlining. Until glass paints, or on loss of WebGL, use the host's background, border, focus ring and shadow.

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
@@ -5,6 +6,12 @@ import { after, before, test } from "node:test";
 import { chromium } from "playwright-core";
 import { createTestHarness, type TestHarness, type WorkerHandle } from "wrangler";
 import { issueAnalyticsView } from '../../src/lib/analytics-security.ts';
+
+const chromePath = process.env.CHROME_PATH || [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/usr/bin/chromium",
+  "/usr/bin/google-chrome"
+].find((path) => existsSync(path));
 
 const APP_ORIGIN = "http://portfolio.test";
 const ADMIN_USERNAME = "integration-admin";
@@ -342,7 +349,7 @@ test("analytics excludes admins and private data, deduplicates visits, and restr
 });
 
 test('browser analytics waits for engagement, keeps a session across pages, and honors opt-out', async () => {
-  const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+  const browser = await chromium.launch({ executablePath: chromePath, headless: true });
   try {
     const page = await browser.newPage();
     const events: Array<{ sessionId: string; id: string; path: string; activeSeconds: number; referrer: string }> = [];
@@ -367,11 +374,11 @@ test('browser analytics waits for engagement, keeps a session across pages, and 
     await firstRequest;
     assert.ok(events[0].activeSeconds >= 5);
     assert.equal(events[0].path, '/work/integration-work');
-    // The existing home controller canonicalizes the about stage to `/`.
-    const nextRequest = page.waitForResponse(response => response.url().endsWith('/api/analytics') && response.request().postDataJSON().path === '/');
+    // Direct aliases retain their own paths after section alignment.
+    const nextRequest = page.waitForResponse(response => response.url().endsWith('/api/analytics') && response.request().postDataJSON().path === '/about');
     await page.goto('https://dolbakggom.com/about', { waitUntil: 'domcontentloaded' });
     await nextRequest;
-    const home = events.find(event => event.path === '/');
+    const home = events.find(event => event.path === '/about');
     assert.ok(home);
     assert.equal(home.path, new URL(page.url()).pathname);
     assert.equal(home.sessionId, events[0].sessionId);
@@ -391,7 +398,7 @@ test('browser analytics waits for engagement, keeps a session across pages, and 
 
 test("mobile public code blocks contain long lines without widening the document", async () => {
   const browser = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    executablePath: chromePath,
     headless: true
   });
 
@@ -496,7 +503,7 @@ test("image upload stores bytes in R2, metadata in D1, and serves immutable medi
 
 test("mobile about and career routes initialize visibly and keep wheel scrolling usable", async () => {
   const browser = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    executablePath: chromePath,
     headless: true
   });
 
@@ -575,7 +582,12 @@ test("mobile about and career routes initialize visibly and keep wheel scrolling
       const cards = document.querySelectorAll<HTMLElement>("[data-timeline-card]");
       return cards.length > 0 && cards.item(cards.length - 1).classList.contains("is-active");
     });
-    await page.waitForTimeout(1300);
+    await page.waitForFunction(() => {
+      const last = document.querySelector<HTMLElement>("[data-timeline-card]:last-child");
+      return last?.classList.contains("is-active") &&
+        !document.documentElement.classList.contains("is-travelling") &&
+        Number.parseFloat(getComputedStyle(last).opacity) >= 0.99;
+    }, undefined, { timeout: 6000 });
     const fullyFocusedEndItems = await page.evaluate(() => (
       Array.from(document.querySelectorAll<HTMLElement>("[data-timeline-card]"))
         .filter((card) => Number.parseFloat(getComputedStyle(card).opacity) >= 0.99)
@@ -590,7 +602,7 @@ test("mobile about and career routes initialize visibly and keep wheel scrolling
 
 test("home loading, career endpoints, and gallery height stay visually aligned", async () => {
   const browser = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    executablePath: chromePath,
     headless: true
   });
 
@@ -624,7 +636,12 @@ test("home loading, career endpoints, and gallery height stay visually aligned",
       const cards = document.querySelectorAll<HTMLElement>("[data-timeline-card]");
       return cards.length > 0 && cards.item(cards.length - 1).classList.contains("is-active");
     });
-    await page.waitForTimeout(1300);
+    await page.waitForFunction(() => {
+      const last = document.querySelector<HTMLElement>("[data-timeline-card]:last-child");
+      return last?.classList.contains("is-active") &&
+        !document.documentElement.classList.contains("is-travelling") &&
+        Number.parseFloat(getComputedStyle(last).opacity) >= 0.99;
+    }, undefined, { timeout: 6000 });
     const lastTimelineCenterDelta = await getTimelineCenterDelta();
     assert.ok(lastTimelineCenterDelta <= 2, `the last career item should finish centered (delta: ${lastTimelineCenterDelta}px)`);
 
@@ -700,7 +717,7 @@ test("home loading, career endpoints, and gallery height stay visually aligned",
 
 test("work gallery filters update tiles and support roving keyboard navigation", async () => {
   const browser = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    executablePath: chromePath,
     headless: true
   });
 
@@ -777,7 +794,7 @@ test("featured work dots activate the matching full-screen panel", async () => {
   }
 
   const browser = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    executablePath: chromePath,
     headless: true
   });
 
@@ -785,7 +802,11 @@ test("featured work dots activate the matching full-screen panel", async () => {
     const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
     await page.goto(`${harnessOrigin}/work?featured-test=1`, { waitUntil: "domcontentloaded" });
     const dots = page.locator("[data-featured-dot]");
-    await page.waitForFunction(() => document.querySelectorAll("[data-featured-dot]").length >= 2 && document.querySelector("[data-featured-dot]")?.getAttribute("aria-pressed") === "true");
+    await page.waitForFunction(() => {
+      const gallery = document.querySelector(".gallery-section");
+      return gallery && Math.abs(gallery.getBoundingClientRect().top) < 2 &&
+        document.querySelectorAll("[data-featured-dot]").length >= 2;
+    });
     await dots.nth(1).evaluate((dot) => dot.click());
     await page.waitForFunction(() => document.querySelectorAll("[data-featured-panel]")[1]?.classList.contains("is-active"));
 
@@ -806,6 +827,13 @@ test("featured work dots activate the matching full-screen panel", async () => {
     assert.equal(featuredState.secondHidden, "false");
     assert.equal(featuredState.firstPressed, "false");
     assert.equal(featuredState.secondPressed, "true");
+
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => {
+      const start = document.querySelector("#featured-work")!.getBoundingClientRect().top;
+      return Math.abs(start + document.querySelector(".intro-section")!.clientHeight) < 2 &&
+        document.querySelectorAll("[data-featured-panel]")[1]?.classList.contains("is-active");
+    }, undefined, { timeout: 6000 });
   } finally {
     await browser.close();
   }
@@ -813,7 +841,7 @@ test("featured work dots activate the matching full-screen panel", async () => {
 
 test("admin CSS imports render the shell and work editor layout", async () => {
   const browser = await chromium.launch({
-    executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    executablePath: chromePath,
     headless: true
   });
 
@@ -981,6 +1009,71 @@ test("admin CSS imports render the shell and work editor layout", async () => {
     assert.equal(editorState.toolbarPosition, "sticky");
     assert.equal(editorState.toolbarTop, "0px");
     assert.ok(Math.abs(editorState.stickyOffset) <= 1, `sticky toolbar offset: ${editorState.stickyOffset}`);
+    await page.getByRole("button", { name: "divider 블록 위로" }).last().click();
+    assert.equal(await page.locator(".editor-block header strong").last().textContent(), "code");
+    await page.setViewportSize({ width: 320, height: 568 });
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Back to work list" }).click();
+    const menu = page.getByRole("button", { name: "Open menu" });
+    await menu.click();
+    await page.locator('aside[role="dialog"]').waitFor();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.activeElement?.classList.contains("admin-hamburger"));
+    await menu.click();
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Logout" }).click();
+    await page.locator(".login-panel").waitFor();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("home travel keeps one wheel gesture on About and restores aliases without WebGL", async () => {
+  const browser = await chromium.launch({ executablePath: chromePath, headless: true, args: ["--disable-webgl"] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errors: string[] = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(harnessOrigin);
+    await page.waitForSelector("html.intro-complete");
+    for (let count = 0; count < 4; count++) await page.mouse.wheel(0, 650);
+    await page.waitForSelector('.section-nav [href="/about"][aria-current]');
+    await page.waitForFunction(() => document.querySelector<HTMLElement>(".profile-contact")?.style.opacity === "1");
+    const aboutTop = await page.evaluate(() => scrollY);
+    assert.equal(new URL(page.url()).pathname, "/about");
+    await page.locator('.section-nav [href="/work"]').click();
+    const atGallery = () => page.waitForFunction(() => location.pathname === "/work" &&
+      Math.abs(document.querySelector(".gallery-section")!.getBoundingClientRect().top) < 2);
+    await atGallery();
+    await page.goBack();
+    await page.waitForFunction(y => location.pathname === "/about" && Math.abs(scrollY - y) < 2, aboutTop);
+    await page.goForward();
+    await atGallery();
+    assert.equal(await page.locator(".section-nav [aria-current]").textContent(), "Work");
+    await page.locator("a.work-tile").first().click();
+    await page.locator("[data-history-back]").click();
+    await page.waitForFunction(() => location.pathname === "/work" &&
+      document.querySelector(".gallery-section")!.getBoundingClientRect().top <= 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("reduced motion exposes every featured link and keeps filters usable in forced colors", async () => {
+  const browser = await chromium.launch({ executablePath: chromePath, headless: true, args: ["--disable-webgl"] });
+  try {
+    const page = await browser.newPage({ reducedMotion: "reduce", forcedColors: "active", viewport: { width: 320, height: 568 } });
+    await page.goto(`${harnessOrigin}/career`, { waitUntil: "networkidle" });
+    assert.equal(await page.locator('[data-featured-panel][aria-hidden="true"], .featured-link[tabindex="-1"]').count(), 0);
+    assert.equal(await page.locator(".timeline-items").evaluate(el => getComputedStyle(el).position), "relative");
+    await page.locator('[data-filter="UI/UX"]').click();
+    await page.waitForSelector('[data-filter="UI/UX"][aria-selected="true"]');
+    assert.match(await page.locator("[data-gallery-status]").innerText(), /^UI\/UX 작업물/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    const missing = await page.goto(`${harnessOrigin}/work/not-a-project`);
+    assert.equal(missing?.status(), 404);
+    await page.locator('a[href="/work"], a[href="/"]').first().waitFor();
   } finally {
     await browser.close();
   }

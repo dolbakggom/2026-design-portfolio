@@ -371,7 +371,7 @@ export default function BlockEditor({ blocks, onChange, onUpload }: Props) {
       </div>
 
       <div className="block-list">
-        {normalized.map((block) => (
+        {normalized.map((block, index) => (
           <article
             className={`editor-block ${draggedBlockId === block.id ? "is-dragging" : ""} ${dragOverBlockId === block.id && draggedBlockId !== block.id ? "is-drag-over" : ""}`}
             key={block.id}
@@ -387,9 +387,25 @@ export default function BlockEditor({ blocks, onChange, onUpload }: Props) {
             <header>
               <strong>{block.type}</strong>
               <div className="editor-block-actions">
+                {([-1, 1] as const).map((step) => {
+                  const adjacent = normalized[index + step];
+                  return (
+                    <button
+                      type="button"
+                      className="block-move"
+                      key={step}
+                      aria-label={`${block.type} 블록 ${step < 0 ? "위로" : "아래로"}`}
+                      aria-disabled={!adjacent}
+                      onClick={() => adjacent && onChange(reorderBlocks(normalized, block.id, adjacent.id))}
+                    >
+                      {step < 0 ? "↑" : "↓"}
+                    </button>
+                  );
+                })}
                 <button
                   type="button"
                   className="block-drag-handle"
+                  tabIndex={-1}
                   aria-label={`${block.type} 블록 순서 이동`}
                   onPointerEnter={() => setDragEnabledId(block.id)}
                   onPointerLeave={() => setDragEnabledId("")}

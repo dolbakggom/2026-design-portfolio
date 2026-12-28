@@ -6,7 +6,7 @@
 
 .admin-work-grid {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 36px 24px;
+  gap: 32px 20px;
 }
 
 .admin-work-card {
@@ -46,7 +46,7 @@
 
 .admin-work-card-copy {
   display: grid;
-  gap: 4px;
+  gap: 6px;
 }
 
 .admin-work-card-copy span {
@@ -174,7 +174,7 @@
 .toggle-row input {
   width: 14px;
   height: 14px;
-  accent-color: var(--admin-accent);
+  accent-color: var(--admin-accent-border);
 }
 
 .media-grid {
@@ -350,7 +350,9 @@
   margin-inline: -12px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   padding: 12px;
-  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--admin-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-float);
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.06);
   -webkit-backdrop-filter: blur(16px) saturate(112%);
   backdrop-filter: blur(16px) saturate(112%);
@@ -430,6 +432,18 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
+}
+
+button.block-move {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+button.block-move[aria-disabled="true"] { opacity: .45; cursor: default; }
+@media (max-width: 680px), (pointer: coarse) {
+  .editor-block header { flex-wrap: wrap; gap: 8px; }
+  .editor-block-actions .block-drag-handle { display: none; }
+  button.block-move { min-width: 44px; min-height: 44px; }
 }
 
 button.block-drag-handle {
@@ -742,3 +756,23 @@ button.block-drag-handle svg {
   place-items: center;
   color: var(--color-muted);
 }
+
+.admin-work-card { align-content: start; }
+.admin-work-card .work-tile-media { border-radius: var(--radius-lg); }
+.admin-work-card h3 { font-size: 17px; font-weight: 700; letter-spacing: -.025em; }
+.work-flags { position: absolute; top: 12px; left: 12px; display: flex; gap: 6px; }
+.work-flags span {
+  padding: 6px 10px;
+  border-radius: var(--pill);
+  font-size: 12px;
+  font-weight: 700;
+  color: white;
+  background: rgb(0 0 0 / 80%);
+}
+.work-flags .featured-flag { color: #05381b; background: #ceefd9; }
+.block-toolbar { box-shadow: var(--glass-shadow); }
+.block-toolbar .block-add-actions { gap: 8px; }
+.block-toolbar .block-add-actions button { padding-inline: 12px; border-radius: var(--pill); font-size: 14px; }
+.work-editor, .block-editor, .block-list, .editor-block, .rich-editor-wrap, .media-field, .work-editor-card { min-width: 0; }
+.work-editor { scroll-padding-top: 220px; }
+.rich-editor .ProseMirror:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

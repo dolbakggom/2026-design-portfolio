@@ -344,6 +344,13 @@ export function useAdminController() {
     setWorks((current) => current.map((work) => (work.id === id ? { ...work, ...patch } : work)));
   };
 
+  // The mobile editor scrolls with the document, independently of the list.
+  useLayoutEffect(() => {
+    if (workScreen === "editor" && window.matchMedia("(max-width: 980px)").matches) {
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  }, [workScreen]);
+
   const openWorkEditor = (id: string) => {
     setSelectedWorkId(id);
     setWorkScreen("editor");
@@ -483,10 +490,12 @@ export function useAdminController() {
     const stop = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
     };
 
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
   };
 
   const addWork = async () => {
@@ -598,6 +607,11 @@ export function useAdminController() {
     addWork,
     authenticated,
     clearWorkAsset,
+    dismissNotice: () => {
+      setMessage("");
+      setWarning("");
+      setError("");
+    },
     deleteSelectedWork,
     deleteTimelineItem,
     dragOverWorkId,

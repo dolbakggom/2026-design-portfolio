@@ -283,3 +283,35 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 980px) {
+  body:has(.is-mobile-drawer-open) { overflow: hidden; }
+  .admin-sidebar {
+    height: 100dvh;
+    min-height: 0;
+    padding-block: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .admin-content { padding-top: max(18px, env(safe-area-inset-top)); }
+  .admin-content .admin-hamburger { padding: 0; border-radius: 50%; }
+  .admin-content .admin-topbar-actions .glass-action { padding-inline: 14px; }
+  .admin-content button:not(.work-splitter), .admin-sidebar button, .toggle-row label, .category-check-group label { min-height: 44px; }
+  .admin-topbar { gap: 8px; }
+  .admin-content .glass-action, .admin-content .admin-topbar button { flex-shrink: 0; }
+  .block-toolbar { top: max(8px, env(safe-area-inset-top)); }
+  .work-editor { overflow: visible; }
+  .admin-panel { padding: 18px; }
+  .work-preview-panel { margin-bottom: max(32px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 660px) {
+  .block-toolbar { max-height: 38dvh; overflow: auto; overscroll-behavior: contain; }
+  .block-toolbar .block-add-actions { display: flex; flex-flow: row nowrap; width: 100%; overflow-x: auto; padding: 4px; }
+  .block-toolbar { grid-template-columns: minmax(0,1fr); }
+  .block-width-control { width: 100%; }
+  .admin-content .admin-work-grid { grid-template-columns: minmax(0, 1fr); }
+  .admin-content .work-editor-card, .admin-content .admin-panel { padding: 16px; }
+  .admin-content .analytics-controls .glass-action { padding-inline: 11px; }
+  .works-editor-layout, .work-editor { grid-template-columns: minmax(0,1fr); }
+  .admin-content .work-editor-card-header { flex-wrap: wrap; }
+}
