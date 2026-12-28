@@ -1,4 +1,5 @@
 ---
+import PublicAction from "../../components/glass/PublicAction";
 import PublicLayout from "../../layouts/PublicLayout.astro";
 import NotFoundPage from "../../components/NotFoundPage.astro";
 import WorkBlocks from "../../components/WorkBlocks.astro";
@@ -69,9 +70,7 @@ if (!work) {
           </div>
         </section>
         <div class="work-detail-topbar">
-          <button class="back-link work-back-link" type="button" aria-label="작업물 목록으로 돌아가기" data-history-back>
-            <span aria-hidden="true">←</span>
-          </button>
+          <PublicAction kind="back" client:load />
           <span class="work-topbar-title" data-detail-topbar-title>{work.title}</span>
         </div>
         <header class="work-hero">

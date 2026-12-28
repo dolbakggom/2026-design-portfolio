@@ -76,7 +76,9 @@ export const initHomeIdentity = ({
       if (!card) return 0;
       const titleHeight = card.querySelector<HTMLElement>("p")?.offsetHeight ?? 0;
       const detailHeight = card.querySelector<HTMLElement>(".timeline-card-details-inner")?.scrollHeight ?? 0;
-      return Math.max(card.offsetHeight, titleHeight + detailHeight);
+      const style = getComputedStyle(card);
+      const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      return Math.max(card.offsetHeight, titleHeight + detailHeight + padding);
     };
     const firstCardHeight = getExpandedCardHeight(timelineCards[0]);
     const lastCardHeight = getExpandedCardHeight(timelineCards.at(-1));
@@ -88,7 +90,8 @@ export const initHomeIdentity = ({
     const maxOffset = Math.max(1, cachedTimelineMaxOffset);
 
     cachedTimelineCardProgresses = timelineCards.map((card, index) => {
-      if (cardCount <= 1) return 0;
+      if (index === 0) return 0;
+      if (index === cardCount - 1) return 1;
       if (!careerList || cachedTimelineMaxOffset <= 0) return index / Math.max(1, cardCount - 1);
 
       const cardCenter = card.offsetTop + card.offsetHeight / 2;
@@ -133,11 +136,13 @@ export const initHomeIdentity = ({
 
     identity.dataset.aboutPlayed = "true";
     aboutIntroTimeline?.kill();
+    const speed = Math.min(24, 1500 / Math.max(1, Number(aboutCopy.dataset.length)));
     aboutIntroTimeline = gsap.timeline({ defaults: { ease: "power3.out", overwrite: "auto" } });
     aboutIntroTimeline
       .to(profileLogo, { autoAlpha: 1, y: 0, filter: "brightness(0) blur(0px)", duration: 0.72 }, 0)
-      .add(() => typeElement(aboutCopy, 24), 0.14)
-      .to(profileContact, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.62 }, 0.42)
+      .fromTo(profileMedia, { clipPath: "inset(0% 0% 8% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.86 }, 0)
+      .add(() => typeElement(aboutCopy, speed), 0.14)
+      .to(profileContact, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.48 }, Math.max(.86, .15 + Number(aboutCopy.dataset.length) * speed / 1000))
       .to(aboutCopy, { autoAlpha: 1, y: 0, filter: "blur(0px)", duration: 0.48 }, 0.16);
     registerAnimation(aboutIntroTimeline);
   };
@@ -228,9 +233,16 @@ export const initHomeIdentity = ({
     const getCardCenterOffset = (card: HTMLElement | undefined) => card
       ? card.offsetTop + card.offsetHeight / 2 - timelineViewportCenter
       : 0;
-    const firstCenterOffset = getCardCenterOffset(timelineCards[0]);
-    const lastCenterOffset = getCardCenterOffset(timelineCards.at(-1));
-    const focusOffset = gsap.utils.interpolate(firstCenterOffset, lastCenterOffset, progress);
+    // Interpolate the two measured centers around the active segment. Expanded
+    // descriptions have variable heights, so the gaps need not all be equal.
+    const next = Math.max(0, progressAnchors.findIndex((anchor) => anchor >= progress));
+    const previous = Math.max(0, next - 1);
+    const distance = progressAnchors[next] - progressAnchors[previous];
+    const focusOffset = gsap.utils.interpolate(
+      getCardCenterOffset(timelineCards[previous]),
+      getCardCenterOffset(timelineCards[next]),
+      distance > 0 ? (progress - progressAnchors[previous]) / distance : 0
+    );
     careerList.style.setProperty("--timeline-focus-offset", `${focusOffset.toFixed(2)}px`);
     setActiveTimeline(bestIndex);
   };
@@ -247,6 +259,8 @@ export const initHomeIdentity = ({
   };
 
   if (!reduceMotion) {
+    const aboutLength = aboutCopy?.textContent?.trim().length ?? 0;
+    if (aboutCopy) aboutCopy.dataset.length = String(aboutLength);
     prepareTypeElement(aboutCopy);
     prepareTypeElement(careerCopy);
     fillTypeElement(careerCopy);
@@ -267,7 +281,7 @@ export const initHomeIdentity = ({
     gsap.set(careerCopy, { autoAlpha: 0, y: 24, filter: "blur(8px)" });
     gsap.set(careerList, { autoAlpha: 0, x: 32, yPercent: -50, filter: "blur(10px)" });
     setCareerListStage(false, true);
-    transitionTimeline = gsap.timeline({ paused: true, defaults: { ease: "none", overwrite: "auto" } });
+    transitionTimeline = gsap.timeline({ paused: true, defaults: { ease: "none", immediateRender: false } });
     transitionTimeline
       .fromTo(aboutCopy, { autoAlpha: 1, y: 0, filter: "blur(0px)" }, { autoAlpha: 0, y: -24, filter: "blur(8px)", duration: 0.58 }, 0)
       .fromTo(profileContact, { autoAlpha: 1, y: 0, filter: "blur(0px)" }, { autoAlpha: 0, y: 20, filter: "blur(8px)", duration: 0.5 }, 0)
@@ -307,12 +321,14 @@ export const initHomeIdentity = ({
       invalidateOnRefresh: true,
       onUpdate: (self) => {
         const transitionProgress = getCareerTransitionProgress(self.progress);
-        if (transitionProgress > 0.001) {
+        if (transitionProgress > 0.001 && aboutIntroTimeline) {
+          gsap.set(profileLogo, { autoAlpha: 1, y: 0, filter: "brightness(0)" });
+          gsap.set(profileMedia, { clipPath: "inset(0% 0% 0% 0%)" });
           fillTypeElement(aboutCopy);
           aboutIntroTimeline?.kill();
           aboutIntroTimeline = null;
         }
-        transitionTimeline?.progress(transitionProgress);
+        if (transitionProgress || transitionTimeline?.progress()) transitionTimeline?.progress(transitionProgress);
         const showCareer = transitionProgress >= 0.5;
         const showCareerList = showCareer && (!isMobileLayout() || self.progress >= mobileCareerListStartProgress);
         setMode(showCareer ? "career" : "about");
@@ -353,9 +369,10 @@ export const initHomeIdentity = ({
   });
 
   const showCareerInitial = () => {
-    setCareerListStage(!isMobileLayout(), true);
+    setCareerListStage(true, true);
     setMode("career");
     setActiveTimeline(0);
+    queueTimelineFromScroll();
   };
 
   setActiveTimeline(0);
@@ -368,6 +385,7 @@ export const initHomeIdentity = ({
   return {
     cleanup,
     getCareerEntryTop,
+    getCareerStops: () => timelineCards.length ? timelineCards.map((_, i) => getPointTop(i)) : [getCareerEntryTop()],
     getIdentityScrollForProgress,
     identity,
     identityStage,

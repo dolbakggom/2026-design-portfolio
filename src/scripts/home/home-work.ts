@@ -1,13 +1,6 @@
-import { getRovingTabIndex } from "../../lib/keyboard-navigation";
-
 type GsapModule = typeof import("gsap").default;
 
-type WorkSectionOptions = {
-  gsap: GsapModule;
-  signal: AbortSignal;
-};
-
-const updateFeaturedContrast = (signal: AbortSignal) => {
+export const updateFeaturedContrast = (signal: AbortSignal) => {
   document.querySelectorAll<HTMLElement>(".featured-work").forEach((card) => {
     const image = card.querySelector<HTMLImageElement>(".work-visual img");
     if (!image) {
@@ -54,10 +47,7 @@ const updateFeaturedContrast = (signal: AbortSignal) => {
   });
 };
 
-export const initHomeWorkSection = ({ gsap, signal }: WorkSectionOptions) => {
-  updateFeaturedContrast(signal);
-
-  const filterButtons = document.querySelectorAll<HTMLButtonElement>("[data-filter]");
+export const filterGallery = (category: string, tabId: string, gsap: GsapModule | null) => {
   const galleryPanel = document.querySelector<HTMLElement>("#work-gallery-grid");
   const galleryStatus = document.querySelector<HTMLElement>("[data-gallery-status]");
   const galleryFilterEmpty = document.querySelector<HTMLElement>("[data-gallery-filter-empty]");
@@ -67,7 +57,7 @@ export const initHomeWorkSection = ({ gsap, signal }: WorkSectionOptions) => {
     const previousRects = new Map<HTMLElement, DOMRect>();
 
     tiles.forEach((tile) => {
-      if (!tile.hidden) previousRects.set(tile, tile.getBoundingClientRect());
+      if (gsap && !tile.hidden) previousRects.set(tile, tile.getBoundingClientRect());
     });
 
     const matchesFilter = (tile: HTMLElement) => {
@@ -76,8 +66,11 @@ export const initHomeWorkSection = ({ gsap, signal }: WorkSectionOptions) => {
     };
 
     tiles.filter((tile) => !tile.hidden && !matchesFilter(tile)).forEach((tile) => {
+      if (!gsap) return;
       const rect = tile.getBoundingClientRect();
       const clone = tile.cloneNode(true) as HTMLElement;
+      clone.inert = true;
+      clone.removeAttribute("data-category");
       clone.classList.add("gallery-filter-clone");
       Object.assign(clone.style, {
         position: "fixed",
@@ -105,13 +98,13 @@ export const initHomeWorkSection = ({ gsap, signal }: WorkSectionOptions) => {
     tiles.forEach((tile) => {
       const shouldShow = matchesFilter(tile);
       tile.hidden = !shouldShow;
-      if (shouldShow && !previousRects.has(tile)) {
+      if (gsap && shouldShow && !previousRects.has(tile)) {
         gsap.set(tile, { autoAlpha: 0, scale: 0.97, y: 14 });
       }
     });
 
     tiles.forEach((tile) => {
-      if (tile.hidden) return;
+      if (!gsap || tile.hidden) return;
 
       const previousRect = previousRects.get(tile);
       const nextRect = tile.getBoundingClientRect();
@@ -135,9 +128,9 @@ export const initHomeWorkSection = ({ gsap, signal }: WorkSectionOptions) => {
     const visibleCount = tiles.filter((tile) => !tile.hidden).length;
     const showFilterEmpty = filter !== "ALL" && visibleCount === 0;
     if (galleryFilterEmpty) {
-      gsap.killTweensOf(galleryFilterEmpty);
+      gsap?.killTweensOf(galleryFilterEmpty);
       galleryFilterEmpty.hidden = !showFilterEmpty;
-      if (showFilterEmpty) {
+      if (gsap && showFilterEmpty) {
         gsap.fromTo(galleryFilterEmpty, { autoAlpha: 0, y: 12 }, {
           autoAlpha: 1,
           y: 0,
@@ -151,35 +144,12 @@ export const initHomeWorkSection = ({ gsap, signal }: WorkSectionOptions) => {
     return visibleCount;
   };
 
-  filterButtons.forEach((button) => {
-    button.addEventListener("click", () => {
-      const filter = button.dataset.filter ?? "ALL";
-      if (button.classList.contains("is-active")) return;
-
-      filterButtons.forEach((item) => {
-        const isSelected = item === button;
-        item.classList.toggle("is-active", isSelected);
-        item.setAttribute("aria-selected", isSelected ? "true" : "false");
-        item.tabIndex = isSelected ? 0 : -1;
-      });
-      if (button.id) galleryPanel?.setAttribute("aria-labelledby", button.id);
-      const visibleCount = animateGalleryFilter(filter);
-      if (galleryStatus) {
-        galleryStatus.textContent = visibleCount === 0 && filter !== "ALL"
-          ? `${filter} 작업물 0개. 아직 등록된 작업물이 없습니다.`
-          : `${filter === "ALL" ? "전체" : filter} 작업물 ${visibleCount}개`;
-      }
-    }, { signal });
-
-    button.addEventListener("keydown", (event) => {
-      const currentIndex = Array.from(filterButtons).indexOf(button);
-      const nextIndex = getRovingTabIndex(currentIndex, event.key, filterButtons.length);
-      if (nextIndex === null) return;
-
-      event.preventDefault();
-      const nextButton = filterButtons[nextIndex];
-      nextButton?.focus();
-      nextButton?.click();
-    }, { signal });
-  });
+  galleryPanel?.setAttribute("aria-labelledby", tabId);
+  const count = animateGalleryFilter(category);
+  if (galleryStatus) {
+    galleryStatus.textContent = !count && category !== "ALL"
+      ? `${category} 작업물 0개. 아직 등록된 작업물이 없습니다.`
+      : `${category === "ALL" ? "전체" : category} 작업물 ${count}개`;
+  }
+  window.dispatchEvent(new Event("portfolio:gallery"));
 };

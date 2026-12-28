@@ -1998,3 +1998,11 @@
 - `npm run build`: Astro check 0 errors / 0 warnings / 0 hints, Cloudflare server build complete.
 - 관련 통합 테스트 6개 통과: D1 저장·공개 렌더링, 390px 모바일 코드 containment, R2 업로드, 관리자 라이브 프리뷰 containment.
 - 전체 통합 테스트 중 기존 WORK 갤러리 필터 테스트 1개는 BI/BX 카테고리가 비어 있는 현재 fixture 상태 때문에 별도로 실패했으며 이번 변경과 무관합니다.
+
+## 2026-12-28 · dev-liquid-glass · 공개 화면과 공통 재질
+
+- 요청은 Liquid-Glass-Renewal.md에 따라 기존 탐색과 콘텐츠를 유지하며 UI를 전면 개편하는 것이었다. GitHub main `f2bb016`을 기준으로 클라우드에서 분기했다. iCloud 원본의 로컬 변경 및 동기화 여부와 Figma 원본 프레임은 확인할 수 없었다.
+- 공식 button·tabs 레지스트리의 필요한 소스와 MIT 고지를 `src/components/liquid-glass/`에 보존했다. `src/components/glass/`, `src/styles/glass.css`, `public/assets/contour.svg`와 UI SDK 두 패키지로 공통 조작 요소를 구성했다.
+- `HomePage.astro`, `PublicLayout.astro`, `src/scripts/home-page.ts`, `src/scripts/home/`에 단계별 이동, 실제 링크와 경로 복원, 동작 줄이기, 경력 중심 보간, 회전 시 패널 복원과 필터를 적용했다. 작품 상세·이전/다음·404의 컨트롤을 갱신하고 본문 블록 렌더러와 데이터 계약을 유지했다.
+- 변경 전 Linux에서 고정된 macOS Chrome 경로 때문에 브라우저 테스트 7개가 실행되지 않았다. 실행 경로만 바꾼 복사본에서 기존 통합 17개가 통과했다. 완성 작업 트리에서 `npm test`로 단위 97개, 빌드, 통합 19개를 확인했다. Astro 오류·경고는 없고 공식 소스의 webkitMaskImage 사용에 힌트가 1건 있다. 검증에 사용한 회귀 테스트와 상세 측정 기록은 다음 커밋에 포함한다.
+- 12개 뷰포트에서 주요 섹션 위치와 가로 폭을 확인했다. Chromium에서 WebGL2 컨텍스트 손실 이후 필터와 링크를 점검했다. 소프트웨어 렌더링의 입력 응답 및 프레임 저하는 실제 GPU에서도 재검토가 필요하다.

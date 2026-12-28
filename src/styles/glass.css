@@ -1,0 +1,168 @@
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+  --space-32: 128px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --radius-2xl: 32px;
+  --pill: 999px;
+  --surface: var(--color-white);
+  --surface-float: rgb(255 255 255 / 84%);
+  --secondary: #595959;
+  --focus: #007829;
+  --rim: inset 0 1px 1px rgb(255 255 255 / 85%), inset 0 -1px 1px rgb(0 0 0 / 6%);
+  --elevation: 0 2px 5px rgb(0 0 0 / 6%), 0 12px 32px rgb(0 0 0 / 10%);
+  --glass-shadow: var(--rim), var(--elevation);
+  --glass-blur: blur(22px) saturate(125%);
+  --hover: 180ms ease;
+  --press: 120ms ease;
+  --move: 300ms cubic-bezier(.2,.8,.2,1);
+  --type-label: 700 15px/1.25 var(--font-sans);
+  --dock-top: calc(env(safe-area-inset-top) + clamp(12px, 2.8svh, 32px));
+  --dock-space: calc(var(--dock-top) + 76px);
+}
+
+html.home-scroll, html:has(.work-detail) {
+  scroll-padding-top: var(--dock-space);
+  scroll-padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+[data-glass-host] {
+  isolation: isolate;
+  position: relative;
+}
+
+/* Scoped fallback styling for the official React hosts. No global utility reset. */
+:is(.section-nav, .category-filter, .glass-action) {
+  border: 1px solid rgb(0 0 0 / 12%);
+  border-radius: var(--pill);
+  background: var(--surface-float);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  color: var(--color-ink);
+  font: var(--type-label);
+}
+
+.glass-action {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 48px;
+  padding: 0 var(--space-5);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+  transition: background-color var(--hover), color var(--hover), transform var(--press);
+}
+
+.glass-action svg { width: 18px; height: 18px; flex: none; }
+.glass-action[data-glass-ready][data-glass-tone="dark"] { color: white; }
+.glass-action[data-glass-ready][data-glass-tone="light"] { color: black; }
+.glass-action:not([data-glass-ready]):active { transform: scale(.96); }
+
+.nav-dock {
+  position: fixed;
+  z-index: 10001;
+  top: var(--dock-top);
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.section-nav, .category-filter {
+  --pad: 5px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: min(380px, 100%);
+  padding: var(--pad);
+  pointer-events: auto;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.section-nav {
+  --marker: var(--color-ink);
+  --picked: var(--color-white);
+}
+.section-nav[data-glass-ready][data-glass-tone="dark"],
+.section-nav:not([data-glass-ready]):has([href="/"][aria-current]) {
+  --marker: var(--color-white);
+  --picked: var(--color-ink);
+  color: white;
+}
+.section-nav:not([data-glass-ready]):has([href="/"][aria-current]) {
+  background: rgb(34 34 34 / 82%);
+  border-color: #555;
+  box-shadow: inset 0 1px 1px #ffffff40, var(--elevation);
+}
+
+.nav-marker {
+  position: absolute;
+  inset: var(--pad) auto var(--pad) var(--pad);
+  width: calc((100% - 2 * var(--pad)) / 4);
+  border-radius: var(--pill);
+  background: var(--marker);
+  transform: translateX(calc(var(--position) * 100%));
+  transition: transform var(--move), background var(--hover);
+}
+
+.section-nav a, .category-filter button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--pill);
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  transition: color var(--hover), background var(--hover);
+}
+
+.section-nav a[aria-current] { color: var(--picked); }
+.section-nav a:not([aria-current]):hover, .category-filter button:hover { background: #8882; }
+.section-nav a:active, .category-filter button:active { scale: .96; }
+.section-nav a:focus-visible, .category-filter button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -5px;
+}
+.category-filter { width: min(308px, 100%); background: #e5e5e5; }
+.category-filter [aria-selected="true"] { color: white; }
+[data-glass-highlight] {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--pill);
+  background: var(--color-ink);
+}
+[data-glass-moving] [data-glass-highlight] { opacity: 0; }
+[data-glass-traveling] button[aria-selected="true"] { color: inherit; }
+.filter-label { position: relative; z-index: 20; }
+@media (max-width: 480px) {
+  .section-nav, .category-filter { font-size: 14px; --pad: 4px; }
+}
+@media (forced-colors: active) {
+  [data-glass-host] canvas, .nav-marker, [data-glass-highlight] { display: none; }
+  html [data-glass-host][data-glass-ready] { background: Canvas !important; border: 1px solid ButtonText !important; }
+  .section-nav [aria-current], .category-filter [aria-selected="true"] { outline: 2px solid Highlight; text-decoration: underline; }
+}

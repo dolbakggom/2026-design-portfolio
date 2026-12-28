@@ -12,3 +12,10 @@ declare namespace Cloudflare {
     ANALYTICS_RATE_LIMITER: RateLimit;
   }
 }
+
+// The generated Worker HTMLRewriter.Element shadows these two inherited DOM
+// overloads. Preserve ChildNode compatibility for browser-side DOM traversal.
+interface Element {
+  after(...nodes: (Node | string)[]): void;
+  before(...nodes: (Node | string)[]): void;
+}

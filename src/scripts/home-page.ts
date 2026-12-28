@@ -2,11 +2,12 @@ import { getReducedMotionTarget, shouldLoadMotion, type MotionIntent } from "../
 import { initHomeFeatured } from "./home/home-featured";
 import { initHomeIdentity } from "./home/home-identity";
 import { createHomeTypewriter } from "./home/home-typewriter";
-import { initHomeWorkSection } from "./home/home-work";
+import { updateFeaturedContrast } from "./home/home-work";
 
 type GsapModule = typeof import("gsap").default;
 type ScrollTriggerModule = typeof import("gsap/ScrollTrigger").ScrollTrigger;
 let gsap: GsapModule;
+let sectionTravel: typeof import("./home/section-travel").sectionTravel;
 let ScrollTrigger: ScrollTriggerModule;
 let homeMotionPromise: Promise<void> | null = null;
 
@@ -138,37 +139,36 @@ const updateScrollTriggers = () => {
 };
 
 const scrollToPosition = (top: number, mode: "auto" | "smooth" = "smooth", onComplete?: () => void) => {
+  // A refresh resizes Lenis, interrupting any Lenis tween in flight. Keep
+  // timeline clicks on the same cancellable GSAP tween as keyboard travel.
+  if (mode === "smooth") {
+    travel(top, false, onComplete);
+    return;
+  }
   if (portfolioWindow.__portfolioLenisScrollTo) {
-    portfolioWindow.__portfolioLenisScrollTo(Math.round(top), {
-      immediate: mode === "auto",
-      duration: mode === "smooth" ? 1.05 : 0,
-      onComplete
-    });
-    return;
+    portfolioWindow.__portfolioLenisScrollTo(Math.round(top), { immediate: true });
+  } else {
+    window.scrollTo({ top: Math.round(top), behavior: "instant" });
   }
-
-  window.scrollTo({ top: Math.round(top), behavior: mode === "smooth" ? "smooth" : "auto" });
-  if (mode === "auto") {
-    onComplete?.();
-    return;
-  }
-  window.setTimeout(() => onComplete?.(), 1060);
+  onComplete?.();
 };
 
 const commitPendingRoute = () => {
   routeDebounceTimeout = 0;
   const nextRoute = pendingRoute;
   pendingRoute = null;
-  if (!nextRoute || window.location.pathname === nextRoute) return;
+  if (!nextRoute || window.location.pathname === nextRoute || document.documentElement.classList.contains("is-travelling")) return;
 
   try {
     window.history.replaceState(null, "", nextRoute);
+    window.dispatchEvent(new Event("portfolio:route"));
   } catch (error) {
     console.warn("Skipped route update after browser history throttling.", error);
   }
 };
 
 const replaceRoute = (route: string, options: { immediate?: boolean } = {}) => {
+  if (pendingRoute === route && !options.immediate) return;
   if (routeDebounceTimeout) {
     window.clearTimeout(routeDebounceTimeout);
     routeDebounceTimeout = 0;
@@ -188,17 +188,31 @@ const replaceRoute = (route: string, options: { immediate?: boolean } = {}) => {
   routeDebounceTimeout = window.setTimeout(commitPendingRoute, 150);
 };
 
-const clearHomeRoute = () => {
-  const gallery = document.querySelector<HTMLElement>(".gallery-section");
-  if (gallery && window.scrollY >= gallery.offsetTop - 10) {
-    replaceRoute("/work");
-    return;
+// Scroll positions drive both the address and the glass backdrop. Sticky layers
+// behind the visible panel must not be sampled by the DOM painter.
+const sections = Array.from(shell.querySelectorAll<HTMLElement>(":scope > section"));
+let previousPanel: HTMLElement | undefined;
+let stopIndex = 0;
+let viewportWidth = window.innerWidth;
+let viewportHeight = window.innerHeight;
+let rotating = false;
+const syncPanel = () => {
+  const y = window.scrollY;
+  const visible = sections.findLast((section) => section.offsetHeight && section.offsetTop <= y + 60);
+  if (visible !== previousPanel) {
+    sections.forEach((section) => section.toggleAttribute("data-glass-skip", section !== visible));
+    previousPanel = visible;
   }
-
-  if (pendingRoute || ["/about", "/career", "/work"].includes(window.location.pathname)) {
-    replaceRoute("/");
+  if (document.documentElement.classList.contains("is-travelling")) return;
+  if (!rotating && viewportWidth === innerWidth && viewportHeight === innerHeight) {
+    stopIndex = targets().findIndex((target) => Math.abs(y - target) < 3);
   }
+  const route = y >= cachedWorkTop - cachedPanelHeight * .45 ? "/work"
+    : y < cachedPanelHeight * .55 ? "/"
+    : identity?.classList.contains("is-career") ? "/career" : "/about";
+  replaceRoute(route);
 };
+const clearHomeRoute = () => replaceRoute("/work");
 
 const introLogo = document.querySelector<HTMLElement>(".intro-logo");
 const introTypeTarget = document.querySelector<HTMLElement>("[data-intro-typewriter]");
@@ -259,7 +273,7 @@ const featuredController = initHomeFeatured({
   registerAnimation: (animation) => homeScrollAnimations.push(animation),
   registerTrigger: (trigger) => homeScrollTriggers.push(trigger)
 });
-const featuredSection = featuredController.section;
+
 const identityController = initHomeIdentity({
   gsap,
   ScrollTrigger,
@@ -311,7 +325,7 @@ ScrollTrigger.addEventListener("refreshInit", updateScrollGeometryCache);
 ScrollTrigger.addEventListener("refresh", updateScrollGeometryCache);
 
 const scrollToIntroFromFloatingButton = () => {
-  scrollToPosition(0, reduceMotion ? "auto" : "smooth");
+  travel(0);
   replaceRoute("/", { immediate: true });
 };
 
@@ -320,7 +334,7 @@ portfolioWindow.__portfolioScrollToTop = scrollToIntroFromFloatingButton;
 
 let initialWorkAlignmentPending = initialSection === "work" && !shouldPreserveRestoredWorkScroll;
 let initialWorkJumped = false;
-for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+for (const event of ["wheel", "touchstart", "pointerdown", "keydown", "click"]) {
   window.addEventListener(event, () => { initialWorkAlignmentPending = false; }, {
     passive: true, once: true, signal: pageSignal
   });
@@ -347,6 +361,10 @@ const refreshHomeScrollLayout = (force = false) => {
     identityController.queueTimelineFromScroll();
     portfolioWindow.__portfolioLenis?.resize?.();
     ScrollTrigger.refresh();
+    if (rotating) {
+      rotating = false;
+      if (stopIndex >= 0) travel(targets()[stopIndex], true);
+    }
     // Pin spacers can shift the gallery after the initial route jump.
     if (initialWorkAlignmentPending && initialWorkJumped && gallerySection) {
       initialWorkAlignmentPending = false;
@@ -357,9 +375,17 @@ const refreshHomeScrollLayout = (force = false) => {
   }, 180);
 };
 
+let forceNextRefresh = false;
 const queueHomeScrollLayoutRefresh = (force = false) => {
+  // A visualViewport event can follow resize within the same frame. Keep
+  // the stronger request so the featured spacer is measured after rotation.
+  forceNextRefresh ||= force;
   window.cancelAnimationFrame(viewportSyncFrame);
-  viewportSyncFrame = window.requestAnimationFrame(() => refreshHomeScrollLayout(force));
+  viewportSyncFrame = window.requestAnimationFrame(() => {
+    const requested = forceNextRefresh;
+    forceNextRefresh = false;
+    refreshHomeScrollLayout(requested);
+  });
 };
 
 if (identityStage) {
@@ -380,27 +406,41 @@ if (identityStage) {
   ));
 }
 
-[
-  introSection,
-  identity,
-  workSection,
-  featuredSection,
-  gallerySection
-].forEach((panel) => {
-  if (!panel) return;
-  homeScrollTriggers.push(ScrollTrigger.create({
-    trigger: panel,
-    start: "top 55%",
-    end: "bottom 45%",
-    onEnter: () => panel.matches(".gallery-section") ? replaceRoute("/work") : clearHomeRoute(),
-    onEnterBack: () => panel.matches(".gallery-section") ? replaceRoute("/work") : clearHomeRoute()
-  }));
+const destinations = () => ({
+  "/": 0,
+  "/about": identityController.getIdentityScrollForProgress(0.05),
+  "/career": identityController.getCareerEntryTop(),
+  "/work": gallerySection?.offsetTop ?? cachedWorkTop
 });
+const targets = () => [
+  0, destinations()["/about"],
+  ...identityController.getCareerStops(), cachedWorkTop,
+  ...featuredController.getStops(), destinations()["/work"]
+];
+const travel = sectionTravel({ signal: pageSignal, targets, destinations, sync: () => {
+  ScrollTrigger.update();
+  syncPanel();
+} });
+let syncFrame = 0;
+window.addEventListener("scroll", () => {
+  if (!syncFrame) syncFrame = requestAnimationFrame(() => {
+    syncFrame = 0;
+    if (!pageSignal.aborted) syncPanel();
+  });
+}, { passive: true, signal: pageSignal });
+window.addEventListener("portfolio:gallery", () => refreshHomeScrollLayout(true), { signal: pageSignal });
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) syncPanel();
+}, { signal: pageSignal });
 
 const scrollToInitialSection = () => {
-  if (initialSection === "intro") return;
+  if (initialSection === "intro" || (initialSection === "work" && !initialWorkAlignmentPending && !shouldPreserveRestoredWorkScroll)) { syncPanel(); return; }
 
-  if (shouldPreserveRestoredWorkScroll && window.scrollY > 0) {
+  // The initial Lenis bounds may still exclude the featured pin spacer.
+  portfolioWindow.__portfolioLenis?.resize?.();
+  if (shouldPreserveRestoredWorkScroll && Number.isFinite(history.state?.workScroll)) {
+    scrollToPosition(history.state.workScroll, "auto");
+    syncPanel();
     replaceRoute("/work", { immediate: true });
     updateScrollTriggers();
     return;
@@ -417,6 +457,7 @@ const scrollToInitialSection = () => {
         : 0;
 
   scrollToPosition(targetTop ?? 0, "auto");
+  syncPanel();
   if (initialSection === "work") initialWorkJumped = true;
   if (initialSection === "about") {
     identityController.playAboutIntro();
@@ -434,13 +475,23 @@ const scrollToInitialSection = () => {
 };
 
 initialScrollFrame = window.requestAnimationFrame(() => {
-  initialScrollTimeout = window.setTimeout(scrollToInitialSection, 120);
+  initialScrollTimeout = window.setTimeout(() => {
+    scrollToInitialSection();
+    requestAnimationFrame(() => document.documentElement.classList.remove("home-positioning"));
+  }, 60);
 });
 
 window.addEventListener("load", () => {
   refreshHomeScrollLayout(true);
 }, { once: true, signal: pageSignal });
 window.addEventListener("resize", () => {
+  // A rotation can move a featured slide by several screens. Follow the
+  // previous stop by index and leave arbitrary gallery scroll offsets alone.
+  if (viewportWidth !== innerWidth || viewportHeight !== innerHeight) {
+    rotating = stopIndex >= 0 && !document.documentElement.classList.contains("home-positioning");
+    viewportWidth = innerWidth;
+    viewportHeight = innerHeight;
+  }
   queueHomeScrollLayoutRefresh(true);
 }, { signal: pageSignal });
 window.visualViewport?.addEventListener("resize", () => queueHomeScrollLayoutRefresh(), { signal: pageSignal });
@@ -450,7 +501,7 @@ window.addEventListener("orientationchange", () => {
 }, { signal: pageSignal });
 window.setTimeout(() => refreshHomeScrollLayout(true), 250);
 
-initHomeWorkSection({ gsap, signal: pageSignal });
+updateFeaturedContrast(pageSignal);
 
 };
 
@@ -462,8 +513,9 @@ const loadHomeMotion = (intent: MotionIntent) => {
   if (homeMotionPromise) return;
 
   document.dispatchEvent(new CustomEvent("portfolio:motion-intent"));
-  homeMotionPromise = Promise.all([import("gsap"), import("gsap/ScrollTrigger")])
-    .then(([gsapModule, scrollTriggerModule]) => {
+  homeMotionPromise = Promise.all([import("gsap"), import("gsap/ScrollTrigger"), import("./home/section-travel")])
+    .then(([gsapModule, scrollTriggerModule, travelModule]) => {
+      sectionTravel = travelModule.sectionTravel;
       gsap = gsapModule.default;
       ScrollTrigger = scrollTriggerModule.ScrollTrigger;
       gsap.registerPlugin(ScrollTrigger);
@@ -484,23 +536,50 @@ const prepareHomeMotion = () => {
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (reducedMotion) {
+    document.documentElement.classList.add("intro-complete");
+    document.querySelectorAll<HTMLImageElement>("img[data-deferred-src]").forEach((image) => {
+      if (image.dataset.deferredSrcset) image.srcset = image.dataset.deferredSrcset;
+      image.src = image.dataset.deferredSrc!;
+      image.removeAttribute("data-deferred-src");
+    });
+    updateFeaturedContrast(signal);
+    document.querySelectorAll<HTMLElement>("[data-featured-panel]").forEach(panel => {
+      panel.removeAttribute("aria-hidden");
+      panel.querySelector("a")?.removeAttribute("tabindex");
+    });
     completeHomeLoader(true);
     const target = getReducedMotionTarget(route);
     const identity = document.querySelector<HTMLElement>("[data-identity]");
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     document.documentElement.style.scrollBehavior = "auto";
-    identity?.classList.toggle("is-career", target?.career ?? false);
-    identity?.classList.toggle("is-career-list", target?.career ?? false);
+    const career = document.querySelector<HTMLElement>("[data-career-list]");
+    const work = document.querySelector<HTMLElement>("#work");
+    const syncStaticRoute = () => {
+      const threshold = window.innerHeight * 0.35;
+      const current = [work, career, identity].find((element) => element && element.getBoundingClientRect().top <= threshold);
+      const path = current === work ? "/work" : current === career ? "/career" : current === identity ? "/about" : "/";
+      if (path !== location.pathname) {
+        history.replaceState(history.state, "", path);
+        window.dispatchEvent(new Event("portfolio:route"));
+      }
+    };
     const jumpToReducedMotionTarget = () => {
       if (target) {
-        const targetElement = document.querySelector<HTMLElement>(target.selector);
-        if (targetElement) window.scrollTo(0, targetElement.offsetTop);
+        const targetElement = document.querySelector<HTMLElement>(
+          target.career ? "[data-career-list]" : route === "/work" ? ".gallery-section" : target.selector
+        );
+        if (targetElement) window.scrollTo(0, scrollY + targetElement.getBoundingClientRect().top);
       } else if (route === "/") {
         window.scrollTo(0, 0);
       }
     };
     window.requestAnimationFrame(jumpToReducedMotionTarget);
-    window.setTimeout(jumpToReducedMotionTarget, 100);
+    window.setTimeout(() => {
+      if (signal.aborted) return;
+      jumpToReducedMotionTarget();
+      window.addEventListener("scroll", syncStaticRoute, { passive: true, signal });
+      document.documentElement.classList.remove("home-positioning");
+    }, 100);
   }
 
   if (shouldLoadMotion({ route, reducedMotion, intent: "initial" })) {

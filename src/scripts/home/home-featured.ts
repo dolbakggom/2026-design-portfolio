@@ -50,6 +50,7 @@ export const initHomeFeatured = ({
     panels.forEach((panel, panelIndex) => {
       const isActive = panelIndex === nextIndex;
       panel.classList.toggle("is-active", isActive);
+      panel.toggleAttribute("data-glass-skip", !isActive);
       panel.setAttribute("aria-hidden", isActive ? "false" : "true");
       panel.querySelectorAll<HTMLAnchorElement>("a").forEach((link) => {
         if (isActive) link.removeAttribute("tabindex");
@@ -132,5 +133,5 @@ export const initHomeFeatured = ({
     if (blurTimeout) window.clearTimeout(blurTimeout);
   };
 
-  return { cleanup, section, stage, syncScrollHeight, updateGeometry };
+  return { cleanup, getStops: () => panels.map((_, i) => getIndexTop(i)), syncScrollHeight, updateGeometry };
 };

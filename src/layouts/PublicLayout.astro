@@ -66,6 +66,13 @@ const { skipTarget = "#main-content" } = props;
 
       const lenis = new Lenis({
         anchors: true,
+        // Observer owns snapped sections. Lenis handles free gallery scrolling.
+        virtualScroll: ({ deltaY, event }) => {
+          const gallery = document.querySelector<HTMLElement>(".gallery-section");
+          if (!gallery || document.documentElement.classList.contains("is-travelling")) return false;
+          if (event.target instanceof Element && event.target.closest(".category-filter, .section-nav")) return false;
+          return scrollY > gallery.offsetTop + 2 || (scrollY >= gallery.offsetTop - 2 && deltaY > 0);
+        },
         lerp: 0.08,
         smoothWheel: true,
         syncTouch: true,
@@ -169,7 +176,7 @@ const { skipTarget = "#main-content" } = props;
     document.addEventListener("astro:page-load", initPublicImageFallbacks);
     initPublicImageFallbacks();
   </script>
-  <button class="floating-top-button" type="button" data-floating-top aria-label="맨 위로 이동">↑</button>
+  <button class="floating-top-button" type="button" data-floating-top tabindex="-1" aria-label="맨 위로 이동">↑</button>
   <script is:inline>
     if (!window.__portfolioFadeNavigationSetup) {
       window.__portfolioFadeNavigationSetup = true;
@@ -269,6 +276,7 @@ const { skipTarget = "#main-content" } = props;
 
         isVisible = nextVisible;
         button.classList.toggle("is-visible", nextVisible);
+        button.tabIndex = nextVisible ? 0 : -1;
       };
 
       const queueButtonSync = () => {

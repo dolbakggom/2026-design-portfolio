@@ -4,6 +4,7 @@ import "../styles/home-identity.css";
 import "../styles/home-work.css";
 import "../styles/work-detail.css";
 import "../styles/responsive.css";
+import "../styles/glass.css";
 import { serializeJsonLd, type JsonLd } from "../lib/seo";
 
 interface Props {
@@ -35,8 +36,7 @@ const {
   canonicalPath,
   structuredData
 } = Astro.props;
-const isAdminBody = bodyClass.includes("admin-body");
-const needsReactRefreshPreamble = import.meta.env.DEV && isAdminBody;
+const needsReactRefreshPreamble = import.meta.env.DEV;
 const siteOrigin = Astro.site?.origin ?? "https://dolbakggom.com";
 const canonicalUrl = new URL(canonicalPath ?? Astro.url.pathname, siteOrigin).toString();
 const absoluteImageUrl = new URL(image, siteOrigin).toString();
@@ -49,9 +49,9 @@ const resolvedImageHeight = imageHeight ?? (image === "/og-image.png" ? 630 : un
 <html lang="ko" class={htmlClass}>
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content={metaDescription} />
-    <meta name="theme-color" content="#f7f4ee" />
+    <meta name="theme-color" content={htmlClass === "home-scroll" ? "#000000" : "#f4f4f4"} />
     {noindex ? <meta name="robots" content="noindex, nofollow" /> : null}
     <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
