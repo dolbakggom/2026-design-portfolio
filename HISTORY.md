@@ -2020,3 +2020,8 @@
 - `wrangler.liquid-glass.json`, `astro.config.mjs`, `src/middleware.ts`, `scripts/liquid-glass/`, `docs/dev-liquid-glass.md`에 전용 빌드, Worker·D1·R2·KV 구성, 최초 공개 콘텐츠 복제와 재배포 보존, DNS 충돌 방지 및 검수 경로 제한을 추가했다. 운영 Wrangler 설정은 변경하지 않았다.
 - `npm test` 단위 100건, 통합 19건 통과. 신규 설치 후 개발 빌드 및 Wrangler dry-run 성공. 로컬 D1 마이그레이션 9개 적용, 홈·상세·health 200, 관리자·통계 404 확인. 가상 API를 사용한 2회 배포에서 개발용 수정 데이터가 유지됐다.
 - Cloudflare 인증 전에는 원격 리소스 생성, 실제 작품·미디어 복제와 HTTPS 검증이 남는다. 개발 브랜치 전용 배포 명령만 사용한다.
+
+## 2026-12-28 · dev-liquid-glass · 브랜치 자동 배포
+
+- 요청에 맞춰 `.github/workflows/dev-liquid-glass.yml`과 `docs/dev-liquid-glass.md`에 개발 브랜치 전용 푸시 트리거, 동시 배포 제한, 개발 환경 시크릿과 검증 절차를 추가했다.
+- YAML 파싱과 동일한 로컬 CI 순서로 신규 설치, 단위 100건, 전용 빌드, 모의 배포 통과. 실배포는 GitHub 개발 환경에 별도 Cloudflare 토큰 등록이 필요하다.

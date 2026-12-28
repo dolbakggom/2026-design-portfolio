@@ -1,0 +1,39 @@
+name: Deploy Liquid Glass preview
+on:
+  push:
+    branches: [dev-liquid-glass]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-dev-liquid-glass
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'dolbakggom/2026-design-portfolio' && github.ref == 'refs/heads/dev-liquid-glass'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: dev-liquid-glass
+      url: https://dev-liquid-glass.dolbakggom.com
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run build:liquid-glass
+      - run: npm run deploy:liquid-glass -- --dry-run
+      - name: Provision preview resources, deploy and verify
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.LIQUID_GLASS_CF_API_TOKEN }}
+        run: npm run deploy:liquid-glass

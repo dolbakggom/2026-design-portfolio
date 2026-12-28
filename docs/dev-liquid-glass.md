@@ -24,3 +24,9 @@
 도메인은 기존 DNS 레코드와 다른 Worker 연결을 덮어쓰지 않도록 변경 사항을 확인한 뒤 별도로 연결한다. 충돌하면 해당 레코드를 삭제하지 말고 Cloudflare에서 소유자를 확인한다. 최초 TLS 발급이 늦어지면 인증서 상태를 확인한 후 같은 배포를 다시 실행할 수 있다.
 
 검수 사이트는 링크를 아는 누구나 볼 수 있다. 검색 수집은 차단하고 관리자, 통계 수집, 쓰기 요청은 허용하지 않는다. 세션, 관리자 비밀값, 방문 기록, 미공개 작품은 이전하지 않는다. 배포 검증은 HTTPS, DB 상태, 전체 작품 링크와 상세 조회, 색인 차단 헤더, 관리자 및 분석 경로 차단을 확인한다.
+
+## GitHub Actions 자동 배포
+
+[저장소 환경 설정](https://github.com/dolbakggom/2026-design-portfolio/settings/environments)에서 `dev-liquid-glass` 환경을 선택하고 배포 브랜치를 같은 이름의 브랜치로 제한한다. 위 권한의 토큰을 환경 시크릿 `LIQUID_GLASS_CF_API_TOKEN`으로 저장한다. 계정 ID는 활성 영역을 통해 확인하므로 별도 설정이 필요 없다.
+
+`.github/workflows/dev-liquid-glass.yml`은 이 저장소의 `dev-liquid-glass` 브랜치에 푸시할 때만 실행된다. 설치, 단위 테스트, 전용 빌드와 모의 배포를 거친 뒤에만 토큰을 전달한다. 처음 푸시할 때 시크릿이 없어 배포가 멈췄다면 시크릿을 추가하고 [Actions](https://github.com/dolbakggom/2026-design-portfolio/actions)에서 해당 실행의 실패 작업을 다시 실행한다. 배포 결과는 마지막 검증 단계에서 확인한다.
