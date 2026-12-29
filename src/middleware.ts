@@ -2,8 +2,9 @@ import { defineMiddleware } from "astro:middleware";
 import { env } from "cloudflare:workers";
 import { isAdminPath, verifyCloudflareAccess } from "./lib/cloudflare-access";
 import { isFallbackContentResponse } from "./lib/content-response";
-import { forbidden, notFound } from "./lib/http";
-import { isAllowedAdminMutation, isStrongSessionSecret } from "./lib/request-security";
+import { forbidden, json, notFound } from "./lib/http";
+import { isAllowedAdminMutation } from "./lib/request-security";
+import { previewAudience, previewCmsIssue, previewOrigin } from "./lib/preview-admin";
 
 const EDGE_TTL_SECONDS = 600;
 const STALE_WHILE_REVALIDATE_SECONDS = 86_400;
@@ -61,20 +62,18 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!preview) return notFound();
     const admin = isAdminPath(requestUrl.pathname);
     if (admin) {
-      const audience = env.DEV_ACCESS_AUD;
+      if (requestUrl.origin !== previewOrigin) return notFound();
+      if (!isAllowedAdminMutation(context.request)) return forbidden();
+      const audience = previewAudience();
       // Require the dedicated application even if the Access edge policy was removed.
-      if (requestUrl.origin !== "https://dev-liquid-glass.dolbakggom.com" ||
-          env.CLOUDFLARE_ACCESS_ENABLED !== "true" ||
-          !audience || !/^[a-f0-9]{64}$/.test(audience) ||
-          !env.BLOCKED_PRODUCTION_AUD || audience === env.BLOCKED_PRODUCTION_AUD ||
-          env.ADMIN_USERNAME !== "dev-admin" ||
-          !env.ADMIN_PASSWORD_HASH?.startsWith("pbkdf2:") ||
-          !env.SESSION_SECRET || !isStrongSessionSecret(env.SESSION_SECRET) ||
-          !env.ADMIN_LOGIN_RATE_LIMITER) return notFound();
-      if (!isAllowedAdminMutation(context.request) ||
-          !(await verifyCloudflareAccess(context.request, {
-            teamDomain: env.CLOUDFLARE_ACCESS_TEAM_DOMAIN, audience
-          }))) return forbidden();
+      if (!audience || !(await verifyCloudflareAccess(context.request, {
+        teamDomain: env.CLOUDFLARE_ACCESS_TEAM_DOMAIN, audience
+      }))) {
+        if (!context.request.headers.has("cf-access-jwt-assertion")) return forbidden();
+        return json({ error: "개발용 Access 인증을 확인할 수 없습니다. 다시 로그인한 뒤에도 계속되면 개발 앱의 AUD 태그와 DEV_ACCESS_AUD를 확인해 주세요." }, { status: 403 });
+      }
+      const issue = previewCmsIssue();
+      if (issue) return json({ error: issue }, { status: 503 });
     }
     const readable = ["GET", "HEAD"].includes(context.request.method) && (
       isPublicHtmlRoute(requestUrl) || requestUrl.pathname.startsWith("/media/") ||
@@ -82,6 +81,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     );
     const response = admin || readable ? await next() : notFound();
     const headers = new Headers(response.headers);
+    // One aggregate readiness bit. Never expose individual bindings or values.
+    if (requestUrl.pathname === "/api/health" && response.ok) {
+      headers.set("x-portfolio-preview-ready", previewAudience() && !previewCmsIssue() ? "1" : "0");
+    }
     headers.set("x-robots-tag", "noindex, nofollow, noarchive");
     if (!requestUrl.pathname.startsWith("/media/")) headers.set("cache-control", "no-store");
     return new Response(response.body, { status: response.status, headers });

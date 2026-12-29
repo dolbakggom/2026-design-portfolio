@@ -21,8 +21,8 @@ test("isolated preview enforces Access, CMS login, origin checks and a separate 
   const salt = randomBytes(16);
   const hash = pbkdf2Sync(password, salt, 310000, 32, "sha256");
   const secrets = {
-    DEV_ACCESS_AUD: audience,
-    ADMIN_PASSWORD_HASH: `pbkdf2:310000:${salt.toString("base64url")}:${hash.toString("base64url")}`,
+    DEV_ACCESS_AUD: " " + audience + "\n",
+    ADMIN_PASSWORD_HASH: ` pbkdf2:310000:${salt.toString("base64url")}:${hash.toString("base64url")}\n`,
     SESSION_SECRET: randomBytes(48).toString("base64url")
   };
   // Only the disposable test copy gets a local JWKS response. No test keys in dist.
@@ -47,7 +47,28 @@ test("isolated preview enforces Access, CMS login, origin checks and a separate 
     await server.update({ root: process.cwd(), workers: [{ configPath, secrets: {} }] });
     await server.listen();
     const access = { "cf-access-jwt-assertion": await sign(audience) };
-    assert.equal((await server.getWorker(worker).fetch(origin + "/admin", { headers: access })).status, 404);
+    assert.equal((await server.getWorker(worker).fetch(origin + "/admin", { headers: access })).status, 403);
+    const inspect = (headers = {}) => server.getWorker(worker).fetch(origin + "/admin", { headers });
+    const foreign = { "cf-access-jwt-assertion": await sign(config.vars.BLOCKED_PRODUCTION_AUD) };
+    await server.update({ root: process.cwd(), workers: [{ configPath, secrets: {
+      ...secrets, DEV_ACCESS_AUD: " " + config.vars.BLOCKED_PRODUCTION_AUD.toUpperCase() + " "
+    } }] });
+    assert.equal((await inspect(foreign)).status, 403);
+    const incomplete = { DEV_ACCESS_AUD: audience, SESSION_SECRET: secrets.SESSION_SECRET };
+    await server.update({ root: process.cwd(), workers: [{ configPath, secrets: incomplete }] });
+    const denied = await inspect(foreign);
+    assert.equal(denied.status, 403);
+    assert.doesNotMatch(await denied.text(), /ADMIN_PASSWORD_HASH/);
+    const missing = await inspect(access);
+    assert.equal(missing.status, 503);
+    assert.equal(missing.headers.get("cache-control"), "no-store");
+    assert.match(await missing.text(), /ADMIN_PASSWORD_HASH/);
+    await server.update({ root: process.cwd(), workers: [{ configPath, secrets: {
+      ...secrets, ADMIN_PASSWORD_HASH: "pbkdf2:310000:incomplete"
+    } }] });
+    const malformed = await inspect(access);
+    assert.equal(malformed.status, 503);
+    assert.doesNotMatch(await malformed.text(), /incomplete/);
     await server.update({ root: process.cwd(), workers: [{ configPath, secrets }] });
     const app = server.getWorker(worker);
     await app.applyD1Migrations("DB");
@@ -57,7 +78,9 @@ test("isolated preview enforces Access, CMS login, origin checks and a separate 
     });
     assert.equal((await get("/")).status, 200);
     assert.equal((await get("/api/analytics")).status, 404);
-    const foreign = { "cf-access-jwt-assertion": await sign(config.vars.BLOCKED_PRODUCTION_AUD) };
+    const health = await get("/api/health");
+    assert.equal(health.headers.get("x-portfolio-preview-ready"), "1");
+    assert.deepEqual(await health.json(), { status: "ok" });
     for (const route of ["/admin", "/admin/", "/api/admin/works", "/api/admin/login"]) {
       for (const headers of [{}, foreign, { "cf-access-jwt-assertion": "not-a-jwt" }]) {
         assert.equal((await get(route, headers)).status, 403, route);

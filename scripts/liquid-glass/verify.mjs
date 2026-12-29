@@ -38,7 +38,7 @@ export async function waitForHealth(get, attempts, pause = delay) {
       const type = response.headers.get("content-type")?.split(";")[0];
       if (response.ok && type === "application/json") {
         const { status } = await response.json();
-        if (status === "ok") return;
+        if (status === "ok") return response.headers.get("x-portfolio-preview-ready");
         reason = "D1 health is degraded";
       } else {
         reason = `HTTP ${response.status} (${type ?? "unknown"})`;
@@ -64,7 +64,8 @@ export function isProtectedAdminResponse(response, configured) {
 }
 
 export async function verifyPublicRoutes(get, works, attempts, configured = false) {
-  await waitForHealth(get, attempts);
+  const ready = await waitForHealth(get, attempts);
+  if (configured && ready !== "1") console.warn("::warning::Preview admin configuration is not ready. Check the authenticated admin page.");
   for (const path of ["/", ...works.map(w => "/work/" + encodeURIComponent(w.slug))]) {
     const response = await get(path);
     assert.equal(response.status, 200, path);

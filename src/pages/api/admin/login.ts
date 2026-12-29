@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { createSessionCookie, verifyPassword } from "../../../lib/auth";
 import { badRequest, json, readJson, serverError, tooManyRequests } from "../../../lib/http";
 import { loginSchema } from "../../../lib/validation";
+import { previewPasswordHash } from "../../../lib/preview-admin";
 import { isAdminLoginAllowed, reportAdminLoginSecurityEvent } from "../../../lib/admin-login-security";
 
 export const prerender = false;
@@ -18,7 +19,8 @@ export const POST: APIRoute = async ({ request }) => {
     if (!parsed.success) return badRequest("로그인 입력값을 확인해주세요.");
 
     const validUsername = parsed.data.username === env.ADMIN_USERNAME;
-    const validPassword = await verifyPassword(parsed.data.password);
+    const validPassword = await verifyPassword(parsed.data.password,
+      env.LIQUID_GLASS_PREVIEW === "true" ? previewPasswordHash() : env.ADMIN_PASSWORD_HASH);
 
     if (!validUsername || !validPassword) {
       reportAdminLoginSecurityEvent(request, "invalid_credentials");

@@ -41,7 +41,7 @@
 
 3. **Allow → Include → Emails**에 관리자 본인의 이메일만 지정한다. 기존 로그인 제공자 또는 이메일 일회용 PIN을 사용한다. 세션은 8시간을 권장한다. Bypass 정책은 추가하지 않는다. 저장 후 이 앱의 **Application Audience (AUD) Tag**를 복사한다.
 4. [비밀번호 해시 도구](./dev-admin-password.html)를 다운로드해 로컬 브라우저에서 연다. 개발 전용 비밀번호를 16자 이상으로 설정하고 결과로 나온 `pbkdf2:310000:…` 값 전체를 복사한다. 입력한 암호를 따로 보관한다.
-5. Cloudflare **Workers & Pages → portfolio-dev-liquid-glass → Settings → Variables and Secrets**에서 다음 두 항목을 모두 **Secret** 유형으로 등록하고 **Deploy**한다. 같은 이름의 일반 텍스트 변수, 빌드 변수, GitHub 시크릿에 저장하지 않는다.
+5. Cloudflare **Workers & Pages → portfolio-dev-liquid-glass → 설정 → 런타임 변수 및 시크릿 → 프로덕션**에서 다음 두 항목을 모두 **비밀(Secret)** 유형으로 등록하고 **배포**한다. 이 탭은 개발 Worker 자체의 기본 배포에 해당한다. 프리뷰 탭, 일반 텍스트 변수, 빌드 변수, GitHub 시크릿에 저장하지 않는다.
 
    | Secret | 값 |
    | --- | --- |
@@ -51,6 +51,8 @@
 6. 시크릿 창에서 개발 관리자에 접속해 Access 본인 인증을 거친 뒤 `dev-admin`과 처음 정한 비밀번호로 로그인한다. 관리자 화면과 API가 모두 같은 앱에 포함돼야 한다. 개발용 인증을 완료하기 전에는 관리자 요청을 거부한다. 로그인 제한은 접속 IP별로 1분에 10회다.
 
 첫 배포에서 전용 `SESSION_SECRET`이 없으면 자동 생성한다. 다음 배포는 기존 키와 관리자가 등록한 두 Secret을 보존하고 실제 Worker 버전의 바인딩을 확인한다. 비밀번호를 변경하면서 이전 로그인도 만료하려면 개발 Worker의 `SESSION_SECRET`을 새 무작위 값으로 교체한다. 운영 키를 복사하지 않는다.
+
+개발용 `/api/health`의 `x-portfolio-preview-ready`가 1이면 관리자 설정의 형식과 필수 연결이 갖춰진 상태다. 실제 Access 로그인이나 비밀번호 일치까지 보증하지 않는다. Access 인증 실패는 403으로 거부한다. 개발 앱이 발급한 토큰을 확인한 뒤에만 CMS 설정 오류를 503과 한국어 안내로 표시한다. 오류를 공유할 때 비밀값은 제외한다.
 
 로컬 검증은 `npm run build:liquid-glass` 다음에 `node --test tests/preview/admin.test.ts`를 실행한다. 임시 Worker와 로컬 공개 키 응답을 사용하며 테스트 키는 배포 산출물에 들어가지 않는다.
 

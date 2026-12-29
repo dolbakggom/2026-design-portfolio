@@ -84,6 +84,13 @@ assert.match(commit, /^[0-9a-f]{40}$/);
 const tag = commit.slice(0, 12);
 const bindings = deployed?.bindings ?? [];
 const retained = adminSecrets.filter(name => bindings.some(b => b.name === name));
+// Report only non-sensitive binding checks, never the Cloudflare settings payload.
+if (deployed) {
+  const missing = [...adminSecrets, "SESSION_SECRET", "ADMIN_LOGIN_RATE_LIMITER"].filter(
+    name => !bindings.some(b => b.name === name && b.type === (name === "ADMIN_LOGIN_RATE_LIMITER" ? "ratelimit" : "secret_text"))
+  );
+  console.log("Preview admin bindings before deployment:", missing.length ? "missing " + missing.join(", ") : "present");
+}
 withSessionKey(bindings, (...options) => command("deploy", "--tag", tag, ...options));
 await attachDomain(api);
 await verifyDeployment(api, { tag, dbId: db.uuid, kvId: kv.id, retained });

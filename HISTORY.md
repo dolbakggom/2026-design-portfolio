@@ -2044,3 +2044,9 @@
 - `scripts/liquid-glass/{cloudflare,deploy,secrets,verify}.mjs`와 배포 워크플로에서 최초 세션 키 발급, 기존 Secret 보존 확인, 미인증 경로 검증과 `tests/preview/admin.test.ts`를 추가했다. `docs/dev-liquid-glass.md`와 오프라인 도구 `docs/dev-admin-password.html`에 설정 절차를 담았다.
 - `npm test` 단위 104건, 기존 통합 19건 통과. `npm run build:liquid-glass`, `node --test tests/preview/admin.test.ts` (격리한 D1에서 로그인·편집·로그아웃), `npm run deploy:liquid-glass -- --dry-run` 통과. 오프라인 도구의 해시 결과는 Web Crypto로 대조했다.
 - 사용자가 개발용 Access 앱과 개발 Worker의 `DEV_ACCESS_AUD`, `ADMIN_PASSWORD_HASH` Secret을 설정해야 실계정 로그인이 가능하다. 설정 전 관리자 경로는 차단한다. 개발에서 공개한 작품과 업로드 미디어는 외부에서도 볼 수 있다.
+
+## 2026-12-29 · dev-liquid-glass · 관리자 404 진단 및 설정 검증
+
+- 해시 등록 후에도 개발 관리자가 404를 반환한다는 보고에 따라 `src/middleware.ts`, `src/lib/preview-admin.ts`, 로그인 API에서 개발용 AUD와 해시의 외부 공백을 정리하고, 개발 Access 토큰 검증 후에만 누락된 CMS 설정을 503으로 안내한다. 인증 실패는 403으로 거부하며 운영 인증 흐름과 비밀번호 원문은 변경하지 않는다.
+- `scripts/liquid-glass/{deploy,verify}.mjs`는 배포 전 연결 누락과 배포 후 준비 여부를 확인한다. 공개 개발 health 헤더에는 설정 준비 여부만 표시한다. `docs/dev-liquid-glass.md`에 개발 Worker의 런타임 프로덕션 탭을 명시했다.
+- `npm run test:unit` 104건, `npm run build:liquid-glass`, `node --test tests/preview/admin.test.ts`, `npm run deploy:liquid-glass -- --dry-run` 통과. 올바른 Access 토큰으로만 설정 안내가 표시되며 공백 포함 설정으로 로그인·편집·로그아웃을 검증했다. 실제 사용자 Access 인증과 비밀번호 확인은 별도다.
