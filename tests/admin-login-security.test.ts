@@ -3,8 +3,20 @@ import { test } from "node:test";
 import {
   adminLoginRateLimitKey,
   isAdminLoginAllowed,
+  previewLoginError,
   reportAdminLoginSecurityEvent
 } from "../src/lib/admin-login-security.ts";
+
+test("preview distinguishes runtime KDF restrictions from other failures without echoing exceptions", () => {
+  const error = new Error("Pbkdf2 failed: iteration counts above 100000 are not supported (requested 310000). private-data");
+  assert.match(previewLoginError("password", error), /DEV-KDF/);
+  assert.match(previewLoginError("password", new Error("private-data")), /DEV-VERIFY/);
+  assert.match(previewLoginError("limit", error), /DEV-LIMIT/);
+  assert.match(previewLoginError("session", error), /DEV-SESSION/);
+  for (const stage of ["input", "password", "limit", "session"] as const) {
+    assert.doesNotMatch(previewLoginError(stage, error), /private-data|310000/);
+  }
+});
 
 const request = (ip?: string) => new Request("https://dolbakggom.com/api/admin/login", {
   method: "POST",

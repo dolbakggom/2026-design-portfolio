@@ -2050,3 +2050,8 @@
 - 해시 등록 후에도 개발 관리자가 404를 반환한다는 보고에 따라 `src/middleware.ts`, `src/lib/preview-admin.ts`, 로그인 API에서 개발용 AUD와 해시의 외부 공백을 정리하고, 개발 Access 토큰 검증 후에만 누락된 CMS 설정을 503으로 안내한다. 인증 실패는 403으로 거부하며 운영 인증 흐름과 비밀번호 원문은 변경하지 않는다.
 - `scripts/liquid-glass/{deploy,verify}.mjs`는 배포 전 연결 누락과 배포 후 준비 여부를 확인한다. 공개 개발 health 헤더에는 설정 준비 여부만 표시한다. `docs/dev-liquid-glass.md`에 개발 Worker의 런타임 프로덕션 탭을 명시했다.
 - `npm run test:unit` 104건, `npm run build:liquid-glass`, `node --test tests/preview/admin.test.ts`, `npm run deploy:liquid-glass -- --dry-run` 통과. 올바른 Access 토큰으로만 설정 안내가 표시되며 공백 포함 설정으로 로그인·편집·로그아웃을 검증했다. 실제 사용자 Access 인증과 비밀번호 확인은 별도다.
+
+## 2026-12-29 · dev-liquid-glass · 로그인 처리 단계 구분
+
+- 관리자 로그인 시 사용자에게 보인 `Unable to verify login` 응답을 조사했다. `src/pages/api/admin/login.ts`와 `src/lib/admin-login-security.ts`에서 개발 Access 인증 뒤에만 로그인 제한, 요청, PBKDF2 런타임 제한, 기타 검증, 세션 발급 오류를 구분한다. 원본 예외와 사용자 정보는 응답 및 로그에 노출하지 않는다.
+- `node --test tests/admin-login-security.test.ts` 6건 통과. 운영 오류 응답을 유지한다. 로컬 실행 결과만으로 실제 Worker의 PBKDF2 상한을 단정하지 않는다.

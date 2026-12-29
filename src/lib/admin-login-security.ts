@@ -4,6 +4,22 @@ type LoginRateLimiter = {
 
 type LoginSecurityReason = "invalid_credentials" | "rate_limited" | "verification_unavailable";
 
+export type LoginStage = "limit" | "input" | "password" | "session";
+
+// Display fixed troubleshooting text only to Access-authenticated preview users.
+// Underlying exceptions can include sensitive binding or input details.
+export function previewLoginError(stage: LoginStage, cause: unknown) {
+  if (stage === "password" && cause instanceof Error && /iteration counts above \d+ are not supported/i.test(cause.message)) {
+    return "이 Worker의 PBKDF2 반복 횟수 한도를 초과했습니다. (DEV-KDF)";
+  }
+  return {
+    limit: "로그인 횟수 제한 서비스를 확인할 수 없습니다. (DEV-LIMIT)",
+    input: "로그인 요청을 읽을 수 없습니다. (DEV-INPUT)",
+    password: "개발 Worker가 비밀번호 검증을 완료하지 못했습니다. (DEV-VERIFY)",
+    session: "로그인 세션을 만들 수 없습니다. (DEV-SESSION)"
+  }[stage];
+}
+
 export const adminLoginRateLimitKey = (request: Request) => {
   // Cloudflare supplies this header; do not trust client-controlled forwarding headers.
   const ip = request.headers.get("cf-connecting-ip")?.trim();
