@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent, PointerEvent, SyntheticEvent } from "react";
 import type { Profile, TimelineItem, WorkItem } from "../../types";
+import { createLoginProof, previewOrigin, type LoginChallenge } from "../../lib/preview-login";
 import {
   emptyProfile,
   lessSuccessfulPublication,
@@ -183,13 +184,17 @@ export function useAdminController() {
     setLoginPending(true);
 
     try {
-      await requestJson("/api/admin/login", {
-        method: "POST",
-        body: JSON.stringify({
-          username: form.get("username"),
-          password: form.get("password")
-        })
+      const username = String(form.get("username"));
+      const password = String(form.get("password"));
+      const submit = <T>(data: object) => requestJson<T>("/api/admin/login", {
+        method: "POST", body: JSON.stringify(data)
       });
+      if (window.location.origin === previewOrigin) {
+        const challenge = await submit<LoginChallenge>({ action: "challenge" });
+        await submit(await createLoginProof(username, password, challenge));
+      } else {
+        await submit({ username, password });
+      }
       await loadAll();
       flash("로그인되었습니다.");
     } catch (loginError) {

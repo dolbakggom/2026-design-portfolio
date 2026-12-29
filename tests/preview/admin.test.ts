@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createTestHarness } from "wrangler";
 import { hostname, previewConfig, worker } from "../../scripts/liquid-glass/cloudflare.mjs";
+import { createLoginProof, type LoginChallenge } from "../../src/lib/preview-login.ts";
 
 const origin = "https://" + hostname;
 
@@ -29,9 +30,11 @@ test("isolated preview enforces Access, CMS login, origin checks and a separate 
   const dir = await mkdtemp(resolve(".wrangler/preview-admin-"));
   const configPath = resolve(dir, "wrangler.json");
   config.assets.directory = resolve("dist/client");
-  config.d1_databases[0].migrations_dir = resolve("migrations");
+  config.d1_databases[0].migrations_dir = resolve(dir, "migrations");
   const server = createTestHarness();
   try {
+    await cp("migrations", resolve(dir, "migrations"), { recursive: true });
+    await cp("scripts/liquid-glass/login-challenges.sql", resolve(dir, "migrations/9999_dev_challenges.sql"));
     await cp("dist/server/chunks", resolve(dir, "chunks"), { recursive: true });
     await cp("dist/server/entry.mjs", resolve(dir, "entry.mjs"));
     await cp("dist/server/virtual_astro_middleware.mjs", resolve(dir, "virtual_astro_middleware.mjs"));
@@ -92,10 +95,34 @@ test("isolated preview enforces Access, CMS login, origin checks and a separate 
     assert.match(page.headers.get("x-robots-tag")!, /noindex/);
     assert.equal((await get("/api/admin/works", access)).status, 401);
     const login = "/api/admin/login";
-    const credentials = { username: "dev-admin", password };
-    assert.equal((await post(login, credentials, { ...access, origin: "https://dolbakggom.com" })).status, 403);
-    assert.equal((await post(login, { ...credentials, password: "wrong" }, access)).status, 401);
-    const loggedIn = await post(login, credentials, access);
+    const username = "dev-admin";
+    const start = { action: "challenge" };
+    assert.equal((await post(login, start, { ...access, origin: "https://dolbakggom.com" })).status, 403);
+    assert.equal((await post(login, start, foreign)).status, 403);
+    assert.equal((await post(login, { username, password }, access)).status, 400);
+    const challenge = async () => {
+      const response = await post(login, start, access);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      const result = await response.json() as LoginChallenge;
+      assert.deepEqual(Object.keys(result).sort(), ["iterations", "nonce", "salt"]);
+      assert.equal(result.iterations, 310000);
+      assert.equal(result.salt, salt.toString("base64url"));
+      return result;
+    };
+    const first = await challenge();
+    const wrong = await createLoginProof(username, "wrong", first);
+    assert.equal((await post(login, wrong, access)).status, 401);
+    assert.equal((await post(login, await createLoginProof(username, password, first), access)).status, 401);
+    const next = await challenge();
+    assert.notEqual(next.nonce, first.nonce);
+    const proof = await createLoginProof(username, password, next);
+    const other = { "cf-access-jwt-assertion": await new SignJWT({}).setProtectedHeader({ alg: "RS256" })
+      .setIssuer(issuer).setAudience(audience).setSubject("other").setIssuedAt().setExpirationTime("5m").sign(privateKey) };
+    assert.equal((await post(login, proof, other)).status, 401);
+    const responses = await Promise.all([post(login, proof, access), post(login, proof, access)]);
+    assert.deepEqual(responses.map(r => r.status).sort(), [200, 401]);
+    const loggedIn = responses.find(r => r.status === 200)!;
     assert.equal(loggedIn.status, 200);
     const session = loggedIn.headers.get("set-cookie")!;
     assert.match(session, /^__Host-portfolio_dev_admin=.*HttpOnly; SameSite=Strict; Path=\/;.*Secure/);

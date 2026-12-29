@@ -2055,3 +2055,9 @@
 
 - 관리자 로그인 시 사용자에게 보인 `Unable to verify login` 응답을 조사했다. `src/pages/api/admin/login.ts`와 `src/lib/admin-login-security.ts`에서 개발 Access 인증 뒤에만 로그인 제한, 요청, PBKDF2 런타임 제한, 기타 검증, 세션 발급 오류를 구분한다. 원본 예외와 사용자 정보는 응답 및 로그에 노출하지 않는다.
 - `node --test tests/admin-login-security.test.ts` 6건 통과. 운영 오류 응답을 유지한다. 로컬 실행 결과만으로 실제 Worker의 PBKDF2 상한을 단정하지 않는다.
+
+## 2026-12-29 · dev-liquid-glass · PBKDF2 상한으로 인한 로그인 실패 수정
+
+- 사용자가 배포된 Worker에서 `DEV-KDF`를 확인했다. 기존 해시와 31만 회를 유지하고, `src/lib/preview-login.ts`, `preview-login-server.ts`, `useAdminController.ts`, 로그인 API에서 개발 브라우저의 Web Crypto 파생 키와 일회용 HMAC 서명을 사용한다. 운영 로그인은 기존 검증 방식을 유지한다.
+- `scripts/liquid-glass/deploy.mjs`는 격리된 개발 D1에만 `login-challenges.sql`을 적용한다. Access 세션에 연결된 요청은 90초간 한 번만 유효하며 발급과 검증 모두 제한한다. `ADMIN_PASSWORD_HASH`는 개발 서명에 사용할 수 있는 비밀이므로 공유하지 않는다.
+- 단위 105건, 개발 빌드, `node --test tests/preview/admin.test.ts`, 모의 배포 통과. 임시 D1에서 오답, 다른 세션, 동시 재사용 거부와 로그인·편집·로그아웃을 확인했다. Chromium에서 실제 개발 번들을 격리된 Worker에 연결해 로그인과 CMS 로딩, 요청에 비밀번호와 저장 해시가 없는 것을 확인했다. 실제 계정 검증은 사용자 Access 인증이 필요하다.

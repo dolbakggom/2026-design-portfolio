@@ -65,6 +65,7 @@ if (!state.ready) {
 }
 configure(db.uuid, kv.id);
 command("d1", "migrations", "apply", database, "--remote");
+await write(readFileSync("scripts/liquid-glass/login-challenges.sql", "utf8"));
 
 if (!state.ready) {
   const snapshot = await publicContent(read);
