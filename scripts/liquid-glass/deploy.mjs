@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { CloudflareChallenge, verifyDeployment, verifyPublicRoutes } from "./verify.mjs";
 import { cloudflare, previewConfig, attachDomain, hostname, worker, database, bucket, session, wrangler } from "./cloudflare.mjs";
+import { adminSecrets, withSessionKey } from "./secrets.mjs";
 import { publicContent, populate } from "./content.mjs";
 
 const build = JSON.parse(readFileSync("dist/server/wrangler.json", "utf8"));
@@ -81,15 +82,17 @@ console.log("Published preview works:", works.length);
 const commit = process.env.GITHUB_SHA || execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 assert.match(commit, /^[0-9a-f]{40}$/);
 const tag = commit.slice(0, 12);
-command("deploy", "--tag", tag);
+const bindings = deployed?.bindings ?? [];
+const retained = adminSecrets.filter(name => bindings.some(b => b.name === name));
+withSessionKey(bindings, (...options) => command("deploy", "--tag", tag, ...options));
 await attachDomain(api);
-await verifyDeployment(api, { tag, dbId: db.uuid, kvId: kv.id });
+await verifyDeployment(api, { tag, dbId: db.uuid, kvId: kv.id, retained });
 
 console.log("Verified active Worker", tag, "with isolated D1, R2, KV and domain", hostname);
 const origin = "https://" + hostname;
 const get = async path => {
   const response = await fetch(origin + path, {
-    redirect: "error",
+    redirect: "manual",
     headers: { "user-agent": "PortfolioDeploymentCheck/1.0 (github.com/dolbakggom/2026-design-portfolio)" },
     signal: AbortSignal.timeout(10000)
   });
@@ -100,7 +103,7 @@ const get = async path => {
   return response;
 };
 try {
-  await verifyPublicRoutes(get, works, domains.some(d => d.hostname === hostname) ? 15 : 72);
+  await verifyPublicRoutes(get, works, domains.some(d => d.hostname === hostname) ? 15 : 72, retained.length === adminSecrets.length);
   console.log("Verified HTTPS and public routes at", origin);
 } catch (error) {
   if (!(error instanceof CloudflareChallenge) || !process.env.GITHUB_ACTIONS) throw error;

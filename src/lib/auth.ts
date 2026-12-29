@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { isStrongSessionSecret } from "./request-security";
 
-const COOKIE_NAME = "portfolio_admin";
+const COOKIE_NAME = env.LIQUID_GLASS_PREVIEW === "true" ? "__Host-portfolio_dev_admin" : "portfolio_admin";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7;
 const encoder = new TextEncoder();
 
@@ -127,7 +127,7 @@ export const createSessionCookie = async (request: Request) => {
 };
 
 export const createExpiredSessionCookie = () =>
-  `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
+  `${COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${env.LIQUID_GLASS_PREVIEW === "true" ? "; Secure" : ""}`;
 
 export const isAdminRequest = async (request: Request) => {
   const token = getCookie(request, COOKIE_NAME);

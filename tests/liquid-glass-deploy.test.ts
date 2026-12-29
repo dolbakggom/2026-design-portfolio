@@ -101,6 +101,10 @@ test("deployment verification requires the active commit, isolated bindings and 
       { name: "DB", type: "d1", id: expected.dbId },
       { name: "SESSION", type: "kv_namespace", namespace_id: expected.kvId },
       { name: "MEDIA_BUCKET", type: "r2_bucket", bucket_name: bucket },
+      { name: "ADMIN_USERNAME", type: "plain_text", text: "dev-admin" },
+      { name: "ADMIN_LOGIN_RATE_LIMITER", type: "ratelimit" },
+      { name: "CLOUDFLARE_ACCESS_ENABLED", type: "plain_text", text: "true" },
+      { name: "SESSION_SECRET", type: "secret_text" },
       { name: "LIQUID_GLASS_PREVIEW", type: "plain_text", text: "true" }
     ] }
   };
@@ -114,7 +118,39 @@ test("deployment verification requires the active commit, isolated bindings and 
   await verifyDeployment(api, expected);
   await assert.rejects(verifyDeployment(api, { ...expected, tag: "stale" }), /commit/);
   await assert.rejects(verifyDeployment(api, { ...expected, dbId: "wrong" }), /D1 binding/);
+  await assert.rejects(verifyDeployment(api, { ...expected, retained: ["DEV_ACCESS_AUD"] }), /Missing preview secret/);
   domains.length = 0;
   await assert.rejects(verifyDeployment(api, expected), /Missing custom domain/);
   await assert.rejects(waitForHealth(async () => { throw new CloudflareChallenge(); }, 2), CloudflareChallenge);
+});
+
+test("preview accepts only blocked admin responses or redirects to the expected Access team", async () => {
+  const { isProtectedAdminResponse } = await import("../scripts/liquid-glass/verify.mjs");
+  const check = (status: number, location = "", configured = true) =>
+    isProtectedAdminResponse(new Response(null, { status, headers: { location } }), configured);
+  assert(!check(200));
+  assert(!check(404));
+  assert(check(404, "", false));
+  assert(check(403));
+  assert(check(302, "https://dolbakggom.cloudflareaccess.com/cdn-cgi/access/login/" + hostname));
+  assert(!check(302, "https://example.org/cdn-cgi/access/login/"));
+  assert(!check(302, "/admin/"));
+});
+
+test("preview session secret is created once and never written to the deploy config", async () => {
+  const { existsSync, statSync } = await import("node:fs");
+  const { withSessionKey } = await import("../scripts/liquid-glass/secrets.mjs");
+  let path = "";
+  withSessionKey([], (option: string, file: string) => {
+    assert.equal(option, "--secrets-file");
+    path = file;
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    const secret = JSON.parse(readFileSync(file, "utf8"));
+    assert.deepEqual(Object.keys(secret), ["SESSION_SECRET"]);
+    assert(Buffer.from(secret.SESSION_SECRET, "base64url").length >= 32);
+  });
+  assert(path && !existsSync(path));
+  withSessionKey([{ name: "SESSION_SECRET", type: "secret_text" }],
+    (...args: string[]) => assert.equal(args.length, 0));
+  assert.throws(() => withSessionKey([{ name: "ADMIN_PASSWORD_HASH", type: "plain_text" }], () => {}), /Worker Secret/);
 });

@@ -12,7 +12,8 @@ export const wrangler = "node_modules/.bin/wrangler";
 const production = readFileSync("wrangler.toml", "utf8");
 const sourceId = production.match(/database_id\s*=\s*"([a-f0-9-]+)"/)?.[1];
 const sourceKV = production.match(/^id\s*=\s*"([a-f0-9]+)"/m)?.[1];
-assert(sourceId && sourceKV);
+const productionAudience = production.match(/^CLOUDFLARE_ACCESS_AUD = "([a-f0-9]{64})"/m)?.[1];
+assert(sourceId && sourceKV && productionAudience);
 
 export function previewConfig(build, id, kv) {
   assert.equal(build.name, worker);
@@ -28,7 +29,14 @@ export function previewConfig(build, id, kv) {
     compatibility_date: build.compatibility_date, compatibility_flags: build.compatibility_flags,
     assets: { binding: "ASSETS", directory: "../client" },
     workers_dev: false, preview_urls: false,
-    vars: { LIQUID_GLASS_PREVIEW: "true", CLOUDFLARE_ACCESS_ENABLED: "true" },
+    vars: {
+      LIQUID_GLASS_PREVIEW: "true",
+      CLOUDFLARE_ACCESS_ENABLED: "true",
+      CLOUDFLARE_ACCESS_TEAM_DOMAIN: "dolbakggom.cloudflareaccess.com",
+      BLOCKED_PRODUCTION_AUD: productionAudience,
+      ADMIN_USERNAME: "dev-admin"
+    },
+    ratelimits: [{ name: "ADMIN_LOGIN_RATE_LIMITER", namespace_id: "72014", simple: { limit: 10, period: 60 } }],
     d1_databases: [{ binding: "DB", database_name: database, database_id: id, migrations_dir: "../../migrations" }],
     kv_namespaces: [{ binding: "SESSION", id: kv }],
     r2_buckets: [{ binding: "MEDIA_BUCKET", bucket_name: bucket }]

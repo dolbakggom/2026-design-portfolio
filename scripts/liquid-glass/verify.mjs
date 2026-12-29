@@ -5,7 +5,7 @@ import { setTimeout as delay } from "node:timers/promises";
 export class CloudflareChallenge extends Error {}
 
 // Check the version serving traffic, not just the most recently uploaded version.
-export async function verifyDeployment(api, { tag, dbId, kvId }) {
+export async function verifyDeployment(api, { tag, dbId, kvId, retained = [] }) {
   const path = "/workers/scripts/" + worker;
   const { deployments } = await api(path + "/deployments");
   const active = deployments[0]?.versions.find(v => v.percentage === 100);
@@ -20,6 +20,12 @@ export async function verifyDeployment(api, { tag, dbId, kvId }) {
   assert(has("MEDIA_BUCKET", "r2_bucket", "bucket_name", bucket), "Wrong preview R2 binding");
   assert(has("SESSION", "kv_namespace", "namespace_id", kvId), "Wrong preview KV binding");
   assert(has("LIQUID_GLASS_PREVIEW", "plain_text", "text", "true"), "Preview restrictions missing");
+  assert(has("ADMIN_USERNAME", "plain_text", "text", "dev-admin"), "Preview username missing");
+  assert(has("CLOUDFLARE_ACCESS_ENABLED", "plain_text", "text", "true"), "Access disabled");
+  assert(bindings.some(b => b.type === "ratelimit" && b.name === "ADMIN_LOGIN_RATE_LIMITER"), "Login limit missing");
+  for (const name of ["SESSION_SECRET", ...retained]) {
+    assert(bindings.some(b => b.type === "secret_text" && b.name === name), "Missing preview secret " + name);
+  }
   const domains = await api("/workers/domains");
   assert(domains.some(d => d.hostname === hostname && d.service === worker), "Missing custom domain");
 }
@@ -48,7 +54,16 @@ export async function waitForHealth(get, attempts, pause = delay) {
   throw new Error("Preview health check failed: " + reason);
 }
 
-export async function verifyPublicRoutes(get, works, attempts) {
+export function isProtectedAdminResponse(response, configured) {
+  if (response.status === 403 || (response.status === 404 && !configured)) return true;
+  if (![302, 303, 307].includes(response.status)) return false;
+  const destination = new URL(response.headers.get("location"), "https://" + hostname);
+  return destination.protocol === "https:" &&
+    [hostname, "dolbakggom.cloudflareaccess.com"].includes(destination.host) &&
+    destination.pathname.startsWith("/cdn-cgi/access/login/");
+}
+
+export async function verifyPublicRoutes(get, works, attempts, configured = false) {
   await waitForHealth(get, attempts);
   for (const path of ["/", ...works.map(w => "/work/" + encodeURIComponent(w.slug))]) {
     const response = await get(path);
@@ -62,5 +77,10 @@ export async function verifyPublicRoutes(get, works, attempts) {
       await response.body.cancel();
     }
   }
-  for (const path of ["/admin", "/api/admin/works", "/api/analytics"]) assert.equal((await get(path)).status, 404);
+  assert.equal((await get("/api/analytics")).status, 404);
+  for (const path of ["/admin", "/api/admin/works"]) {
+    const response = await get(path);
+    assert(isProtectedAdminResponse(response, configured), "Unexpected anonymous response on " + path);
+    await response.body?.cancel();
+  }
 }

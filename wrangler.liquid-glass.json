@@ -7,8 +7,13 @@
   "preview_urls": false,
   "vars": {
     "CLOUDFLARE_ACCESS_ENABLED": "true",
-    "LIQUID_GLASS_PREVIEW": "true"
+    "LIQUID_GLASS_PREVIEW": "true",
+    "CLOUDFLARE_ACCESS_TEAM_DOMAIN": "dolbakggom.cloudflareaccess.com",
+    "ADMIN_USERNAME": "dev-admin"
   },
+  "ratelimits": [
+    { "name": "ADMIN_LOGIN_RATE_LIMITER", "namespace_id": "72014", "simple": { "limit": 10, "period": 60 } }
+  ],
   "d1_databases": [
     { "binding": "DB", "database_name": "portfolio-db-dev-liquid-glass", "database_id": "00000000-0000-0000-0000-000000000000" }
   ],

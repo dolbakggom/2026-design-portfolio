@@ -2037,3 +2037,10 @@
 - 사용자 요청인 실배포 확인 중 GitHub Actions 실행 서버에만 Cloudflare 사람 확인 응답이 발생했다. 기존 보안 정책은 유지한다.
 - `scripts/liquid-glass/deploy.mjs`, `verify.mjs`, 배포 테스트와 문서에서 배포 버전 태그, 트래픽 100%, 전용 DB·R2·KV 바인딩, 검수 도메인 연결을 API로 확인한다. GitHub에서 명시적 challenge가 감지되면 공개 경로 검증 미완료를 경고하고 다른 HTTP 오류는 실패로 유지한다.
 - 배포 단위 테스트 5건과 작업 환경에서 개발 HTTPS 실경로 7작품 검증 통과. Chromium 1440/390에서 갤러리 필터·상세·뒤로 가기와 콘솔 오류 0건 확인. 원격 자동 배포 결과는 이 커밋의 Actions 기록에서 확인한다.
+
+## 2026-12-29 · dev-liquid-glass · 개발 전용 관리자 인증
+
+- 개발 환경에서도 운영과 분리된 CMS를 쓰도록 요청받았다. `src/middleware.ts`, `src/lib/auth.ts`, `wrangler.liquid-glass.json`에 전용 Access 앱 검증, dev-admin 계정, 별도 세션 쿠키와 로그인 제한을 적용했다. 공개 화면과 운영 인증 흐름은 유지한다.
+- `scripts/liquid-glass/{cloudflare,deploy,secrets,verify}.mjs`와 배포 워크플로에서 최초 세션 키 발급, 기존 Secret 보존 확인, 미인증 경로 검증과 `tests/preview/admin.test.ts`를 추가했다. `docs/dev-liquid-glass.md`와 오프라인 도구 `docs/dev-admin-password.html`에 설정 절차를 담았다.
+- `npm test` 단위 104건, 기존 통합 19건 통과. `npm run build:liquid-glass`, `node --test tests/preview/admin.test.ts` (격리한 D1에서 로그인·편집·로그아웃), `npm run deploy:liquid-glass -- --dry-run` 통과. 오프라인 도구의 해시 결과는 Web Crypto로 대조했다.
+- 사용자가 개발용 Access 앱과 개발 Worker의 `DEV_ACCESS_AUD`, `ADMIN_PASSWORD_HASH` Secret을 설정해야 실계정 로그인이 가능하다. 설정 전 관리자 경로는 차단한다. 개발에서 공개한 작품과 업로드 미디어는 외부에서도 볼 수 있다.

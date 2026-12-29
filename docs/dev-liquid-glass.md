@@ -23,7 +23,36 @@
 
 도메인은 기존 DNS 레코드와 다른 Worker 연결을 덮어쓰지 않도록 변경 사항을 확인한 뒤 별도로 연결한다. 충돌하면 해당 레코드를 삭제하지 말고 Cloudflare에서 소유자를 확인한다. 최초 TLS 발급이 늦어지면 인증서 상태를 확인한 후 같은 배포를 다시 실행할 수 있다.
 
-검수 사이트는 링크를 아는 누구나 볼 수 있다. 검색 수집은 차단하고 관리자, 통계 수집, 쓰기 요청은 허용하지 않는다. 세션, 관리자 비밀값, 방문 기록, 미공개 작품은 이전하지 않는다. 배포 검증은 HTTPS, DB 상태, 전체 작품 링크와 상세 조회, 색인 차단 헤더, 관리자 및 분석 경로 차단을 확인한다.
+검수 사이트는 링크를 아는 누구나 볼 수 있다. 검색 수집과 방문 통계 요청은 차단한다. 관리자는 아래 개발 전용 인증과 CMS 로그인을 모두 거친 후에만 내용을 편집할 수 있다. 세션, 관리자 비밀값, 방문 기록, 미공개 작품은 이전하지 않는다. 배포 검증은 HTTPS, DB 상태, 전체 작품 링크와 상세 조회, 색인 차단 헤더, 미인증 관리자 접근 및 분석 경로 차단을 확인한다.
+
+## 개발 관리자 설정
+
+[개발 관리자](https://dev-liquid-glass.dolbakggom.com/admin)는 운영과 별도인 Access 앱, 비밀번호, 세션 키 및 로그인 횟수 제한을 사용한다. 운영 계정과 개발 계정의 로그인 정보를 공유하지 않는다. 공개 페이지의 검색 수집은 차단되지만 개발 CMS에서 공개로 저장한 작품과 업로드한 미디어는 외부에서 볼 수 있다.
+
+1. 운영과 같은 Zero Trust 팀(`dolbakggom.cloudflareaccess.com`)의 **Access → Applications → Add an application → Self-hosted**에서 `Portfolio Dev Admin` 앱 하나를 만든다. 기존 운영 앱은 변경하지 않는다.
+2. 같은 앱에 다음 네 가지 Public hostname을 추가한다. Subdomain은 `dev-liquid-glass`, Domain은 `dolbakggom.com`으로 지정하고 아래 Path를 한 줄씩 추가한다. 경로를 비우면 포트폴리오 전체가 보호되니 주의한다.
+
+   | Path | 대상 |
+   | --- | --- |
+   | `admin` | 관리자 페이지 |
+   | `admin/*` | 관리자 하위 페이지 |
+   | `api/admin` | 관리자 API 루트 |
+   | `api/admin/*` | 로그인, 조회, 편집 및 업로드 API |
+
+3. **Allow → Include → Emails**에 관리자 본인의 이메일만 지정한다. 기존 로그인 제공자 또는 이메일 일회용 PIN을 사용한다. 세션은 8시간을 권장한다. Bypass 정책은 추가하지 않는다. 저장 후 이 앱의 **Application Audience (AUD) Tag**를 복사한다.
+4. [비밀번호 해시 도구](./dev-admin-password.html)를 다운로드해 로컬 브라우저에서 연다. 개발 전용 비밀번호를 16자 이상으로 설정하고 결과로 나온 `pbkdf2:310000:…` 값 전체를 복사한다. 입력한 암호를 따로 보관한다.
+5. Cloudflare **Workers & Pages → portfolio-dev-liquid-glass → Settings → Variables and Secrets**에서 다음 두 항목을 모두 **Secret** 유형으로 등록하고 **Deploy**한다. 같은 이름의 일반 텍스트 변수, 빌드 변수, GitHub 시크릿에 저장하지 않는다.
+
+   | Secret | 값 |
+   | --- | --- |
+   | `DEV_ACCESS_AUD` | 개발용 Access 앱의 AUD 64자리 |
+   | `ADMIN_PASSWORD_HASH` | 로컬 도구에서 복사한 해시 전체 |
+
+6. 시크릿 창에서 개발 관리자에 접속해 Access 본인 인증을 거친 뒤 `dev-admin`과 처음 정한 비밀번호로 로그인한다. 관리자 화면과 API가 모두 같은 앱에 포함돼야 한다. 개발용 인증을 완료하기 전에는 관리자 요청을 거부한다. 로그인 제한은 접속 IP별로 1분에 10회다.
+
+첫 배포에서 전용 `SESSION_SECRET`이 없으면 자동 생성한다. 다음 배포는 기존 키와 관리자가 등록한 두 Secret을 보존하고 실제 Worker 버전의 바인딩을 확인한다. 비밀번호를 변경하면서 이전 로그인도 만료하려면 개발 Worker의 `SESSION_SECRET`을 새 무작위 값으로 교체한다. 운영 키를 복사하지 않는다.
+
+로컬 검증은 `npm run build:liquid-glass` 다음에 `node --test tests/preview/admin.test.ts`를 실행한다. 임시 Worker와 로컬 공개 키 응답을 사용하며 테스트 키는 배포 산출물에 들어가지 않는다.
 
 ## GitHub Actions 자동 배포
 
@@ -33,4 +62,4 @@
 
 ## 배포 후 확인
 
-배포 스크립트가 커밋 앞 12자리를 Worker 버전 태그로 기록한다. Cloudflare API에서 실제 트래픽 100%를 받는 버전, 개발 전용 바인딩, 검수 도메인을 확인한 후 공개 경로 검사를 실행한다. GitHub 실행 서버가 Cloudflare 사람 확인 응답(HTTP 403 및 `cf-mitigated: challenge`)을 받으면 API 검증 결과와 경고를 남기고 공개 경로는 일반 브라우저에서 따로 확인한다. 다른 403이나 DB·도메인·버전 불일치는 배포 검증 실패로 처리한다.
+배포 스크립트가 커밋 앞 12자리를 Worker 버전 태그로 기록한다. Cloudflare API에서 실제 트래픽 100%를 받는 버전, 개발 전용 바인딩, 검수 도메인을 확인한 후 공개 경로 검사를 실행한다. GitHub 실행 서버가 Cloudflare 사람 확인 응답(HTTP 403 및 `cf-mitigated: challenge`)을 받으면 API 검증 결과와 경고를 남기고 공개 경로는 일반 브라우저에서 따로 확인한다. 공개 경로의 일반 403과 DB·도메인·버전 불일치는 배포 검증 실패로 처리한다.

@@ -32,6 +32,7 @@ jobs:
       - run: npm ci
       - run: npm run test:unit
       - run: npm run build:liquid-glass
+      - run: node --test tests/preview/admin.test.ts
       - run: npm run deploy:liquid-glass -- --dry-run
       - name: Provision preview resources, deploy and verify
         env:
